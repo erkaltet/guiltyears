@@ -19,12 +19,30 @@ code written from scratch. No code copied from any existing client.
 
 ## Layout
 
-- `core/` — Rust workspace crate (the engine)
-- `android/` — Android shell (Kotlin/Compose + Media3), added next
+- `core/` — Rust crate (the engine), unit-tested, JSON FFI boundary
+- `android/` — Android shell (Kotlin/Compose + Media3 + JNI shim)
 - `docs/` — architecture and feature spec
 
-## Status
+## Status (honest)
 
-Wave 1 core done: `text` (normalization/matching), `queue`
-(repeat/shuffle), `lyrics` (LRC + word timing), all unit-tested.
-Android shell not started yet.
+| Area | State |
+| --- | --- |
+| Text normalization / matching (`core::text`) | done, tested |
+| Play queue, repeat, deterministic shuffle (`core::queue`) | done, tested |
+| LRC lyrics + word timing (`core::lyrics`) | done, tested |
+| Domain model (`core::model`) | done |
+| InnerTube-style search parser (`core::innertube`) | done vs hand-written fixtures; live service unverified |
+| HTTP boundary + search client (`core::http`) | done offline (stub); shell transport + API key not wired |
+| Cache policy LRU+TTL (`core::cache`) | done, tested |
+| Scrobble payloads Last.fm/ListenBrainz (`core::scrobble`) | done, tested; sending needs user credentials |
+| Transition planner (`core::transition`) | done, tested |
+| PCM analysis: levels/loudness/tempo (`core::audio`) | done, synthetic-signal tests; coarse by design |
+| JSON FFI boundary (`core::ffi`) | done, tested |
+| Google sign-in / Spotify import / Discord presence | interface + stub only, needs user accounts/credentials |
+| Android shell (Compose, Media3 service, JNI) | structure complete; **APK build unverified** (no SDK/NDK on the dev machine yet) |
+| Playback of real streams, downloads, library UI | planned |
+| CI (fmt/clippy/test) | configured |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
