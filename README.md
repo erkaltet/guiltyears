@@ -25,4 +25,6 @@ code written from scratch. No code copied from any existing client.
 
 ## Status
 
-Scaffolding. Core crate compiles; Android shell not started yet.
+Wave 1 core done: `text` (normalization/matching), `queue`
+(repeat/shuffle), `lyrics` (LRC + word timing), all unit-tested.
+Android shell not started yet.

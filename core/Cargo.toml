@@ -5,6 +5,9 @@ edition = "2021"
 description = "GuiltyEars engine: playback logic, parsers, lyrics, transitions"
 license = "MIT"
 
+[dependencies]
+unicode-normalization = "0.1"
+
 [lib]
 name = "guiltyears_core"
 crate-type = ["cdylib", "rlib"]
