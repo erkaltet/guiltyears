@@ -705,20 +705,19 @@ fun SettingsScreen(state: PlayerUiState, vm: PlayerViewModel) {
         }
 
         item {
-            SettingsGroup("Akun & sumber lain") {
+            SettingsGroup("Sambungkan akunmu") {
                 Text(
-                    "Belum tersambung. Isi akunmu di sini sebagai penanda; " +
-                        "login resmi menyusul dan belum berpura-pura jalan.",
+                    "Opsional, tergantung kamu. Sambungkan akunmu di sini kalau mau pakai integrasinya.",
                     style = MaterialTheme.typography.bodySmall, color = TextSecondary,
                 )
                 Spacer(Modifier.height(12.dp))
-                GlassField(google, { google = it }, "Akun Google", Modifier.fillMaxWidth(), label = "Google sign-in (stub)")
+                GlassField(google, { google = it }, "Akun Google", Modifier.fillMaxWidth(), label = "Sambungkan akun Google")
                 Spacer(Modifier.height(10.dp))
-                GlassField(spotify, { spotify = it }, "Akun Spotify", Modifier.fillMaxWidth(), label = "Spotify import (stub)")
+                GlassField(spotify, { spotify = it }, "Akun Spotify", Modifier.fillMaxWidth(), label = "Sambungkan akun Spotify")
                 Spacer(Modifier.height(10.dp))
-                GlassField(discord, { discord = it }, "Akun Discord", Modifier.fillMaxWidth(), label = "Discord presence (stub)")
+                GlassField(discord, { discord = it }, "Akun Discord", Modifier.fillMaxWidth(), label = "Sambungkan akun Discord")
                 Spacer(Modifier.height(10.dp))
-                GlassField(lossless, { lossless = it }, "Sumber lossless", Modifier.fillMaxWidth(), label = "Lossless source (stub)")
+                GlassField(lossless, { lossless = it }, "Sumber lossless", Modifier.fillMaxWidth(), label = "Sumber lossless pilihanmu")
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = {

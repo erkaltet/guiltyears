@@ -76,6 +76,7 @@ fun GuiltyEarsApp(vm: PlayerViewModel) {
     val state by vm.state.collectAsState()
     var tab by remember { mutableStateOf(Tab.Home) }
     var nowPlayingOpen by remember { mutableStateOf(false) }
+    var splashDone by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(state.message) {
@@ -86,6 +87,7 @@ fun GuiltyEarsApp(vm: PlayerViewModel) {
     }
 
     GuiltyEarsTheme(state.library.settings.accent) {
+        Box(Modifier.fillMaxSize()) {
         if (nowPlayingOpen && state.current != null) {
             NowPlayingScreen(state = state, vm = vm, onClose = { nowPlayingOpen = false })
             return@GuiltyEarsTheme
@@ -149,6 +151,10 @@ fun GuiltyEarsApp(vm: PlayerViewModel) {
                     Tab.Settings -> SettingsScreen(state, vm)
                 }
             }
+        }
+        if (!splashDone) {
+            SplashOverlay(onDone = { splashDone = true })
+        }
         }
     }
 }

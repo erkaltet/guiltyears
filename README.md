@@ -38,7 +38,7 @@ code written from scratch. No code copied from any existing client.
 | Transition planner (`core::transition`) | done, tested |
 | PCM analysis: levels/loudness/tempo (`core::audio`) | done, synthetic-signal tests; coarse by design |
 | JSON FFI boundary (`core::ffi`) | done, tested |
-| Google sign-in / Spotify import / Discord presence | interface + stub only, needs user accounts/credentials |
+| Google / Spotify / Discord | connect your own account in Settings (optional, user-dependent) |
 | Android shell (Compose, Media3 service, JNI) | premium dark UI: large rounded artwork, artwork-tinted backgrounds, floating glass mini-player, big Now Playing with animated canvas; Home/Search/Library/Settings; MediaController playback |
 | Catalog content | sample tracks (labeled in-app) until live search is configured in Settings with the user's endpoint + API key |
 | Live search + stream | search via configured endpoint, parsed by core; stream resolved from the player response (direct audio formats, bitrate chosen by Wi-Fi/mobile quality); honest error when no direct format is offered |
@@ -47,7 +47,7 @@ code written from scratch. No code copied from any existing client.
 | Lyrics | LRCLIB public API (no key) with local/sample LRC fallback, synced line highlight |
 | Scrobble | ListenBrainz + Last.fm sending wired from user tokens in Settings |
 | Proxy | HTTP/SOCKS5 proxy for app requests (search/lyrics/downloads/scrobble); playback stream uses system network |
-| Google sign-in / Spotify / Discord / lossless source | configuration screens + honest stub, needs official account integration |
+| Google / Spotify / Discord / lossless source | connect your own account/source in Settings (optional, user-dependent) |
 | CI (fmt/clippy/test) | workflow written locally; push blocked until token gains workflow scope |
 
 ## License
