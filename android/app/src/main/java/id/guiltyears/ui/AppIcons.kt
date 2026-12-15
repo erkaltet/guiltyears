@@ -100,3 +100,12 @@ val IconLyrics: ImageVector = icon("Lyrics") {
         lineTo(18f, 13f); lineTo(18f, 9.4f); lineTo(15f, 10.1f); close()
     }
 }
+
+val IconDownload: ImageVector = icon("Download") {
+    path {
+        moveTo(11f, 3f); lineTo(13f, 3f); lineTo(13f, 13.2f)
+        lineTo(16.6f, 9.6f); lineTo(18f, 11f); lineTo(12f, 17f)
+        lineTo(6f, 11f); lineTo(7.4f, 9.6f); lineTo(11f, 13.2f); close()
+    }
+    path { moveTo(5f, 19f); lineTo(19f, 19f); lineTo(19f, 21f); lineTo(5f, 21f); close() }
+}

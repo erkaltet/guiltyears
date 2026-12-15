@@ -1,6 +1,10 @@
 package id.guiltyears.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,43 +21,42 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +65,9 @@ import id.guiltyears.PlayerUiState
 import id.guiltyears.PlayerViewModel
 import id.guiltyears.SampleCatalog
 import id.guiltyears.Track
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 
 enum class Tab(val label: String) { Home("Home"), Search("Search"), Library("Library"), Settings("Settings") }
 
@@ -81,17 +87,14 @@ fun GuiltyEarsApp(vm: PlayerViewModel) {
 
     GuiltyEarsTheme(state.library.settings.accent) {
         if (nowPlayingOpen && state.current != null) {
-            NowPlayingScreen(
-                state = state,
-                vm = vm,
-                onClose = { nowPlayingOpen = false },
-            )
+            NowPlayingScreen(state = state, vm = vm, onClose = { nowPlayingOpen = false })
             return@GuiltyEarsTheme
         }
         Scaffold(
+            containerColor = InkBlack,
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                Column {
+                Column(Modifier.background(Color.Transparent)) {
                     if (state.current != null) {
                         MiniPlayer(
                             state = state,
@@ -100,11 +103,21 @@ fun GuiltyEarsApp(vm: PlayerViewModel) {
                             onOpen = { nowPlayingOpen = true },
                         )
                     }
-                    NavigationBar(containerColor = InkSurface) {
+                    NavigationBar(
+                        containerColor = InkBlack.copy(alpha = 0.92f),
+                        tonalElevation = 0.dp,
+                    ) {
                         Tab.entries.forEach { t ->
                             NavigationBarItem(
                                 selected = tab == t,
                                 onClick = { tab = t },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary,
+                                    indicatorColor = Color.Transparent,
+                                ),
                                 icon = {
                                     Icon(
                                         when (t) {
@@ -116,7 +129,7 @@ fun GuiltyEarsApp(vm: PlayerViewModel) {
                                         contentDescription = t.label,
                                     )
                                 },
-                                label = { Text(t.label) },
+                                label = { Text(t.label, fontSize = 11.sp) },
                             )
                         }
                     }
@@ -126,7 +139,7 @@ fun GuiltyEarsApp(vm: PlayerViewModel) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(InkBlack)
                     .padding(padding),
             ) {
                 when (tab) {
@@ -140,28 +153,57 @@ fun GuiltyEarsApp(vm: PlayerViewModel) {
     }
 }
 
+/** Real artwork when a URL exists; otherwise a designed flat cover:
+ *  deep muted field, one soft disc, initial set large. */
 @Composable
-fun Artwork(track: Track, size: Int, corner: Int = 4) {
-    // Flat muted tile, like a placeholder cover in a real library.
-    val seed = track.title.hashCode()
-    val colors = listOf(
-        Color(0xFF5B3A4A), Color(0xFF3A4A5B), Color(0xFF3F5548),
-        Color(0xFF5B4A3A), Color(0xFF4A3A5B), Color(0xFF555555),
-    )
-    val c1 = colors[kotlin.math.abs(seed) % colors.size]
+fun Artwork(track: Track, size: Int, corner: Int = 10, modifier: Modifier = Modifier) {
+    val bitmap by produceState<ImageBitmap?>(null, track.artworkUrl) {
+        val url = track.artworkUrl
+        value = if (url.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+            runCatching {
+                URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+                    ?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    val shape = RoundedCornerShape(corner.dp)
     Box(
-        Modifier
+        modifier
             .size(size.dp)
-            .clip(RoundedCornerShape(corner.dp))
-            .background(c1),
+            .shadow(if (size >= 120) 18.dp else 0.dp, shape, clip = false)
+            .clip(shape)
+            .background(artworkColor(track)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            track.title.take(1).uppercase(),
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = (size / 2.4).sp,
-            fontWeight = FontWeight.Bold,
-        )
+        val bmp = bitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            val disc = artworkColorSecondary(track)
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(
+                    color = disc.copy(alpha = 0.55f),
+                    radius = this.size.minDimension * 0.42f,
+                    center = Offset(this.size.width * 0.78f, this.size.height * 0.22f),
+                )
+                drawCircle(
+                    color = Color.Black.copy(alpha = 0.18f),
+                    radius = this.size.minDimension * 0.30f,
+                    center = Offset(this.size.width * 0.16f, this.size.height * 0.88f),
+                )
+            }
+            Text(
+                track.title.take(1).uppercase(),
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = (size / 2.6).sp,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
     }
 }
 
@@ -173,42 +215,53 @@ fun TrackRow(
     onClick: () -> Unit,
     onFavorite: () -> Unit,
     onAddToPlaylist: (() -> Unit)? = null,
+    showDivider: Boolean = true,
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Artwork(track, 48)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.title,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                track.artist + if (track.sample) " · sample" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (onAddToPlaylist != null) {
-            IconButton(onClick = onAddToPlaylist) {
-                Icon(IconPlaylistAdd, contentDescription = "Tambah ke playlist")
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(horizontal = 20.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Artwork(track, 54, corner = 9)
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else Color.White,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    track.artist + if (track.sample) " · sample" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (onAddToPlaylist != null) {
+                IconButton(onClick = onAddToPlaylist) {
+                    Icon(IconPlaylistAdd, contentDescription = "Tambah ke playlist", tint = TextSecondary)
+                }
+            }
+            IconButton(onClick = onFavorite) {
+                Icon(
+                    if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = "Favorit",
+                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else TextSecondary,
+                    modifier = Modifier.size(21.dp),
+                )
             }
         }
-        IconButton(onClick = onFavorite) {
-            Icon(
-                if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = "Favorit",
-                tint = if (isFavorite) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+        if (showDivider) {
+            HorizontalDivider(
+                Modifier.padding(start = 87.dp, end = 20.dp),
+                thickness = 0.5.dp,
+                color = Hairline,
             )
         }
     }
@@ -218,58 +271,81 @@ fun TrackRow(
 fun SectionTitle(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 12.dp),
     )
 }
 
 @Composable
+fun ScreenHeader(title: String, subtitle: String? = null) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineLarge)
+        if (subtitle != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+    }
+}
+
+@Composable
 fun HomeScreen(state: PlayerUiState, vm: PlayerViewModel) {
+    val recent = state.library.history.mapNotNull { vm.trackById(it) }
+        .ifEmpty { SampleCatalog.tracks.take(4) }
+    val featured = state.current ?: recent.firstOrNull() ?: SampleCatalog.tracks.first()
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    "GuiltyEars",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Text(
-                    "Rust core ${state.coreVersion} · katalog sample, search live di Settings",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        item { SectionTitle("Dengarkan lagi") }
-        item {
-            val recent = state.library.history.mapNotNull { SampleCatalog.byId(it) }
-                .ifEmpty { SampleCatalog.tracks.take(4) }
-            LazyRow(
-                Modifier.padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                if (state.library.settings.artworkTheme) {
+                                    artworkColor(featured).copy(alpha = 0.55f)
+                                } else InkBlack,
+                                InkBlack,
+                            ),
+                        ),
+                    ),
             ) {
-                items(recent) { track ->
-                    Column(
-                        Modifier
-                            .width(140.dp)
-                            .clickable {
-                                vm.playTracks(
-                                    SampleCatalog.tracks,
-                                    SampleCatalog.tracks.indexOf(track),
-                                )
-                            },
+                Column {
+                    ScreenHeader(
+                        "GuiltyEars",
+                        "Rust core ${state.coreVersion} · katalog sample, search live di Settings",
+                    )
+                    SectionTitle("Dengarkan lagi")
+                    LazyRow(
+                        Modifier.padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Artwork(track, 140, corner = 6)
-                        Spacer(Modifier.height(6.dp))
-                        Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            track.artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                        items(recent) { track ->
+                            Column(
+                                Modifier
+                                    .width(168.dp)
+                                    .clickable {
+                                        val list = SampleCatalog.tracks
+                                        val idx = list.indexOfFirst { it.id == track.id }
+                                        if (idx >= 0) vm.playTracks(list, idx)
+                                        else vm.playTracks(recent, recent.indexOf(track))
+                                    },
+                            ) {
+                                Artwork(track, 168, corner = 14)
+                                Spacer(Modifier.height(9.dp))
+                                Text(
+                                    track.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    track.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }
@@ -281,8 +357,9 @@ fun HomeScreen(state: PlayerUiState, vm: PlayerViewModel) {
                 isFavorite = track.id in state.library.favorites,
                 onClick = { vm.playTracks(SampleCatalog.tracks, index) },
                 onFavorite = { vm.toggleFavorite(track.id) },
+                showDivider = index != SampleCatalog.tracks.lastIndex,
             )
         }
-        item { Spacer(Modifier.height(24.dp)) }
+        item { Spacer(Modifier.height(28.dp)) }
     }
 }

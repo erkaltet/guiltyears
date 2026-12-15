@@ -39,9 +39,15 @@ code written from scratch. No code copied from any existing client.
 | PCM analysis: levels/loudness/tempo (`core::audio`) | done, synthetic-signal tests; coarse by design |
 | JSON FFI boundary (`core::ffi`) | done, tested |
 | Google sign-in / Spotify import / Discord presence | interface + stub only, needs user accounts/credentials |
-| Android shell (Compose, Media3 service, JNI) | full UI: Home/Search/Library/Settings, mini-player, Now Playing + queue + synced lyrics; MediaController playback; local playlists/favorites/history; debug APK builds (15 MB, 3 ABIs) |
-| Catalog content | sample tracks (labeled in-app) until live search is configured in Settings with the user's endpoint + API key; live results parse via core, streams not wired yet |
-| Downloads, account sign-in | planned / stub |
+| Android shell (Compose, Media3 service, JNI) | premium dark UI: large rounded artwork, artwork-tinted backgrounds, floating glass mini-player, big Now Playing with animated canvas; Home/Search/Library/Settings; MediaController playback |
+| Catalog content | sample tracks (labeled in-app) until live search is configured in Settings with the user's endpoint + API key |
+| Live search + stream | search via configured endpoint, parsed by core; stream resolved from the player response (direct audio formats, bitrate chosen by Wi-Fi/mobile quality); honest error when no direct format is offered |
+| Downloads + local files | download tracks to app storage for offline play; import local audio via SAF with metadata; both listed in Library |
+| Playback extras | volume-ramp crossfade 0-12s, gapless playlist playback, speed 0.5-2.0x, skip silence (Media3), sleep timer, system EQ intent, playback stats |
+| Lyrics | LRCLIB public API (no key) with local/sample LRC fallback, synced line highlight |
+| Scrobble | ListenBrainz + Last.fm sending wired from user tokens in Settings |
+| Proxy | HTTP/SOCKS5 proxy for app requests (search/lyrics/downloads/scrobble); playback stream uses system network |
+| Google sign-in / Spotify / Discord / lossless source | configuration screens + honest stub, needs official account integration |
 | CI (fmt/clippy/test) | workflow written locally; push blocked until token gains workflow scope |
 
 ## License

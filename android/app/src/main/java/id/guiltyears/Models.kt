@@ -23,6 +23,21 @@ data class AppSettings(
     val accent: String = "Magenta",
     val searchEndpoint: String = "",
     val searchApiKey: String = "",
+    val animatedCanvas: Boolean = true,
+    val artworkTheme: Boolean = true,
+    val skipSilence: Boolean = false,
+    val playbackSpeed: Float = 1f,
+    val proxyType: String = "Off",
+    val proxyHost: String = "",
+    val proxyPort: String = "",
+    val listenBrainzToken: String = "",
+    val lastFmApiKey: String = "",
+    val lastFmSecret: String = "",
+    val lastFmSession: String = "",
+    val googleAccount: String = "",
+    val spotifyAccount: String = "",
+    val discordAccount: String = "",
+    val losslessSource: String = "",
 )
 
 data class LibraryData(
@@ -30,6 +45,8 @@ data class LibraryData(
     val history: List<String> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val settings: AppSettings = AppSettings(),
+    val downloads: List<Track> = emptyList(),
+    val localTracks: List<Track> = emptyList(),
 )
 
 data class SearchOutcome(
