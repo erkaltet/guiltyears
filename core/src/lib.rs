@@ -7,6 +7,7 @@
 
 pub mod audio;
 pub mod cache;
+pub mod ffi;
 pub mod http;
 pub mod innertube;
 pub mod integrations;
