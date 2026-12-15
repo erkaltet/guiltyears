@@ -39,7 +39,7 @@ code written from scratch. No code copied from any existing client.
 | PCM analysis: levels/loudness/tempo (`core::audio`) | done, synthetic-signal tests; coarse by design |
 | JSON FFI boundary (`core::ffi`) | done, tested |
 | Google sign-in / Spotify import / Discord presence | interface + stub only, needs user accounts/credentials |
-| Android shell (Compose, Media3 service, JNI) | structure complete; **APK build unverified** (no SDK/NDK on the dev machine yet) |
+| Android shell (Compose, Media3 service, JNI) | debug APK builds (14 MB, arm64-v8a/armeabi-v7a/x86_64, Rust core .so inside); not yet run on a device |
 | Playback of real streams, downloads, library UI | planned |
 | CI (fmt/clippy/test) | workflow written locally; push blocked until token gains workflow scope |
 

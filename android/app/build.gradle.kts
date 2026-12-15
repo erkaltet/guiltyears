@@ -7,6 +7,8 @@ plugins {
 android {
     namespace = "id.guiltyears"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "id.guiltyears"
