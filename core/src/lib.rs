@@ -5,8 +5,14 @@
 //! live here; the Android shell stays thin. The FFI boundary is
 //! coarse: batches and state in, results out.
 
+pub mod cache;
+pub mod http;
+pub mod innertube;
+pub mod integrations;
 pub mod lyrics;
+pub mod model;
 pub mod queue;
+pub mod scrobble;
 pub mod text;
 
 /// Crate version, exposed for the Android shell's about screen.
