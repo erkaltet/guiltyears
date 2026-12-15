@@ -6,7 +6,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -49,7 +49,7 @@ private fun phase(progress: Float, start: Float, end: Float): Float =
  * GuiltyEars splash, drawn as a vector so it stays light: the horned
  * headphones appear, horns grow, the devil-tail cable draws itself
  * into its arrow, ear cups pulse once like bass, then it fades out.
- * Tap to skip; system animator scale 0 skips it entirely.
+ * Snappy (~1s total) and auto-finishing; system animator scale 0 skips it.
  */
 @Composable
 fun SplashOverlay(onDone: () -> Unit) {
@@ -72,9 +72,14 @@ fun SplashOverlay(onDone: () -> Unit) {
             onDone()
             return@LaunchedEffect
         }
-        progress.animateTo(1f, tween(durationMillis = 1400, easing = FastOutSlowInEasing))
-        delay(180)
-        fade.animateTo(0f, tween(durationMillis = 260))
+        // Start on a real frame, not while the first composition is still
+        // fighting cold-start work for the main thread: starting earlier
+        // burned the animation behind dropped frames and the logo looked
+        // static. Longer, too, so each phase is actually seen.
+        withFrameNanos { }
+        progress.animateTo(1f, tween(durationMillis = 750, easing = FastOutSlowInEasing))
+        delay(60)
+        fade.animateTo(0f, tween(durationMillis = 180))
         if (!finished) {
             finished = true
             onDone()
@@ -87,21 +92,18 @@ fun SplashOverlay(onDone: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(InkBlack)
-            .graphicsLayer { alpha = fade.value }
-            .clickable {
-                if (!finished) {
-                    finished = true
-                    onDone()
-                }
-            },
+            .graphicsLayer { alpha = fade.value },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            SplashMark(progress.value, Modifier.size(210.dp, 252.dp))
+            SplashMark({ progress.value }, Modifier.size(210.dp, 252.dp))
             Spacer(Modifier.height(18.dp))
             Text(
                 "GuiltyEars",
-                color = Color.White.copy(alpha = phase(progress.value, 0.55f, 0.9f)),
+                modifier = Modifier.graphicsLayer {
+                    alpha = phase(progress.value, 0.55f, 0.9f)
+                },
+                color = Color.White,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.5).sp,
@@ -111,8 +113,12 @@ fun SplashOverlay(onDone: () -> Unit) {
 }
 
 @Composable
-private fun SplashMark(progress: Float, modifier: Modifier = Modifier) {
+private fun SplashMark(progressState: () -> Float, modifier: Modifier = Modifier) {
+    // Progress is read inside the draw phase only: the splash redraws its
+    // canvas per frame without recomposing, so cold-start work behind it
+    // cannot starve the animation into looking static.
     Canvas(modifier) {
+        val progress = progressState()
         // Design space: 200 x 240.
         val sx = size.width / 200f
         val sy = size.height / 240f

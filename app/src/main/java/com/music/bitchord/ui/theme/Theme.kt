@@ -19,32 +19,41 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppFont
 
-// Apple Music's signature red. No longer the primary accent, but kept for the
-// spots (Replay's rank badge) that want that specific red regardless of theme.
-val AccentRed = Color(0xFFFA2D48)
+// GuiltyEars identity: Mommy magenta over plum-black. The accent is the
+// brand, not a borrowed music-app red; surfaces carry a faint plum tint so
+// even artwork-free screens read as GuiltyEars rather than neutral black.
+val GuiltyMagenta = Color(0xFFE91E8C)
+val GuiltyMagentaDeep = Color(0xFFB30F68)
+val AccentRed = GuiltyMagenta
 
 private val DarkColors = darkColorScheme(
-    primary = Color.White,
-    onPrimary = Color.Black,
-    background = Color.Black,
-    onBackground = Color.White,
-    surface = Color(0xFF0D0D0F),
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF1C1C1E),
-    onSurfaceVariant = Color(0xFF8E8E93),
-    outline = Color(0xFF2C2C2E),
+    primary = GuiltyMagenta,
+    onPrimary = Color.White,
+    secondary = Color(0xFFFF7AC0),
+    onSecondary = Color(0xFF2B0018),
+    tertiary = Color(0xFF9B5DE5),
+    background = Color(0xFF0A0509),
+    onBackground = Color(0xFFF7EEF3),
+    surface = Color(0xFF160A12),
+    onSurface = Color(0xFFF7EEF3),
+    surfaceVariant = Color(0xFF25121E),
+    onSurfaceVariant = Color(0xFFB79AA9),
+    outline = Color(0xFF3A1E2E),
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color.Black,
+    primary = GuiltyMagentaDeep,
     onPrimary = Color.White,
-    background = Color.White,
-    onBackground = Color.Black,
-    surface = Color(0xFFF7F7F9),
-    onSurface = Color.Black,
-    surfaceVariant = Color(0xFFF2F2F7),
-    onSurfaceVariant = Color(0xFF6E6E73),
-    outline = Color(0xFFE5E5EA),
+    secondary = Color(0xFF8E0C52),
+    onSecondary = Color.White,
+    tertiary = Color(0xFF6D28A8),
+    background = Color(0xFFFFF7FB),
+    onBackground = Color(0xFF22101A),
+    surface = Color(0xFFFFEFF6),
+    onSurface = Color(0xFF22101A),
+    surfaceVariant = Color(0xFFF6DFEB),
+    onSurfaceVariant = Color(0xFF715264),
+    outline = Color(0xFFE3C3D4),
 )
 
 /**
@@ -81,9 +90,9 @@ val SFProDisplay = FontFamily(
  * nothing for semibold titles at 18 to 24. The large titles had nothing to
  * measure against and follow the same trend.
  */
-private val BitChordTypography = Typography(
-    displayLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 34.sp, letterSpacing = (-0.5).sp),
-    headlineLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 30.sp, letterSpacing = (-0.4).sp),
+private val GuiltyEarsTypography = Typography(
+    displayLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 36.sp, letterSpacing = (-1.1).sp),
+    headlineLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 31.sp, letterSpacing = (-0.9).sp),
     headlineMedium = TextStyle(fontWeight = FontWeight.W700, fontSize = 22.sp, letterSpacing = (-0.25).sp),
     titleLarge = TextStyle(fontWeight = FontWeight.W700, fontSize = 20.sp, letterSpacing = (-0.2).sp),
     titleMedium = TextStyle(fontWeight = FontWeight.W600, fontSize = 16.sp, letterSpacing = 0.05.sp),
@@ -147,7 +156,7 @@ fun BitChordTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = when (font) {
-            AppFont.DEFAULT -> BitChordTypography
+            AppFont.DEFAULT -> GuiltyEarsTypography
             AppFont.LEGACY -> LegacyTypography
         },
         content = content,

@@ -1122,10 +1122,11 @@ private const val SLIDERS_DODGED = true
  * The bars' ink: a shade lighter than the bottom row's, for about 3.2x. A bar
  * is a thin line too, and at the glyphs' strength it read as dim.
  */
-private val SliderChromeInk = Color(0xFFB0B0B0)
+// GuiltyEars: seek chrome in Mommy magenta, not neutral grey.
+private val SliderChromeInk = Color(0xFFE91E8C)
 
 /** [SliderChromeInk] a touch down, about 2.9x, for [LocalChromeSoftened]. */
-private val SoftenedSliderInk = Color(0xFFA8A8A8)
+private val SoftenedSliderInk = Color(0xFFFF7AC0)
 
 @Composable
 @ReadOnlyComposable

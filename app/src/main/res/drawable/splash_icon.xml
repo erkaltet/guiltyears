@@ -1,0 +1,52 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="240dp"
+    android:viewportWidth="200"
+    android:viewportHeight="240">
+    <!-- Headband, drawn by trimPath animation -->
+    <path
+        android:name="band"
+        android:pathData="M38,105 A62,62 0 0,1 162,105"
+        android:strokeColor="#E91E8C"
+        android:strokeWidth="13"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:trimPathEnd="0" />
+    <!-- Horns -->
+    <path
+        android:name="hornLeft"
+        android:pathData="M52,62 Q66,44 62,22 Q54,42 44,56 Z"
+        android:fillColor="#E91E8C"
+        android:fillAlpha="0" />
+    <path
+        android:name="hornRight"
+        android:pathData="M148,62 Q134,44 138,22 Q146,42 156,56 Z"
+        android:fillColor="#E91E8C"
+        android:fillAlpha="0" />
+    <!-- Ear cups -->
+    <path
+        android:name="cupLeft"
+        android:pathData="M42,98 m-21,20 a21,30 0 1,0 42,0 a21,30 0 1,0 -42,0"
+        android:fillColor="#E91E8C"
+        android:fillAlpha="0" />
+    <path
+        android:name="cupRight"
+        android:pathData="M158,98 m-21,20 a21,30 0 1,0 42,0 a21,30 0 1,0 -42,0"
+        android:fillColor="#E91E8C"
+        android:fillAlpha="0" />
+    <!-- Devil-tail cable -->
+    <path
+        android:name="tail"
+        android:pathData="M158,156 C160,196 128,222 100,210 C76,200 82,172 102,176 C120,180 116,204 92,214 C70,223 52,216 42,204"
+        android:strokeColor="#E91E8C"
+        android:strokeWidth="11"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:trimPathEnd="0" />
+    <!-- Tail arrow -->
+    <path
+        android:name="arrow"
+        android:pathData="M24,190 L52,196 L40,222 L38,206 Z"
+        android:fillColor="#E91E8C"
+        android:fillAlpha="0" />
+</vector>

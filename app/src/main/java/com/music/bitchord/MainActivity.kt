@@ -575,6 +575,34 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+
+/** Tab list, extracted: BitChordApp is at the JVM method-size limit. */
+@Composable
+private fun rememberGuiltyTabs(
+    homeLabel: String,
+    exploreLabel: String,
+    radioLabel: String,
+    libraryLabel: String,
+    searchLabel: String,
+): List<BottomTab> = remember(homeLabel, exploreLabel, radioLabel, libraryLabel, searchLabel) {
+    listOf(
+        BottomTab(homeLabel, BitChordIcons.Home),
+        BottomTab(exploreLabel, BitChordIcons.TabExplore),
+        BottomTab(radioLabel, BitChordIcons.TabRadio),
+        BottomTab(libraryLabel, BitChordIcons.TabLibrary),
+        BottomTab(searchLabel, BitChordIcons.TabSearch),
+    )
+}
+
+/**
+ * GuiltyEars perf: with reduce-dynamic-blur on (the default) every frosted
+ * surface fills solid, so recording the whole page into a haze layer each
+ * scroll frame had no reader. Only record when a surface will sample it.
+ * Extracted because BitChordApp is at the JVM method-size limit.
+ */
+private fun Modifier.pageHazeSource(reduceDynamicBlur: Boolean, hazeState: HazeState): Modifier =
+    if (reduceDynamicBlur) this else hazeSource(hazeState)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BitChordApp(
@@ -1440,15 +1468,7 @@ private fun BitChordApp(
     val queueLabel = stringResource(R.string.queue)
     val sharedLinkLabel = stringResource(R.string.shared_link)
     val openedFileLabel = stringResource(R.string.opened_file)
-    val tabs = remember(homeLabel, exploreLabel, radioLabel, libraryLabel, searchLabel) {
-        listOf(
-            BottomTab(homeLabel, BitChordIcons.Home),
-            BottomTab(exploreLabel, BitChordIcons.TabExplore),
-            BottomTab(radioLabel, BitChordIcons.TabRadio),
-            BottomTab(libraryLabel, BitChordIcons.TabLibrary),
-            BottomTab(searchLabel, BitChordIcons.TabSearch),
-        )
-    }
+    val tabs = rememberGuiltyTabs(homeLabel, exploreLabel, radioLabel, libraryLabel, searchLabel)
 
     val scope = rememberCoroutineScope()
 
@@ -3124,7 +3144,12 @@ private fun BitChordApp(
                         }
                     },
                     modifier = Modifier
-                        .hazeSource(hazeState)
+                        // GuiltyEars perf: with reduce-dynamic-blur on (the
+                        // default) every frosted surface fills solid, so
+                        // recording the whole page into a haze layer each
+                        // scroll frame had no reader. Only record when a
+                        // surface will actually sample it.
+                        .pageHazeSource(reduceDynamicBlur, hazeState)
                         .then(
                             if (glassActive) {
                                 Modifier
