@@ -41,7 +41,7 @@ code written from scratch. No code copied from any existing client.
 | Google sign-in / Spotify import / Discord presence | interface + stub only, needs user accounts/credentials |
 | Android shell (Compose, Media3 service, JNI) | structure complete; **APK build unverified** (no SDK/NDK on the dev machine yet) |
 | Playback of real streams, downloads, library UI | planned |
-| CI (fmt/clippy/test) | configured |
+| CI (fmt/clippy/test) | workflow written locally; push blocked until token gains workflow scope |
 
 ## License
 
