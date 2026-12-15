@@ -1,6 +1,0 @@
-.gradle/
-local.properties
-app/build/
-build/
-app/src/main/jniLibs/**/*.so
-app/.cxx/
