@@ -12,7 +12,11 @@ use std::ffi::{c_char, CStr, CString};
 /// Requests: `{"op":"version"}`, `{"op":"normalize","text":"..."}`,
 /// `{"op":"rank","query":"...","candidates":["...", ...]}`,
 /// `{"op":"parse_lyrics","text":"...lrc..."}`,
-/// `{"op":"parse_search","json":"...innertube json..."}`.
+/// `{"op":"parse_search","json":"...innertube json..."}`,
+/// `{"op":"queue","items":["id",...],"current":0,"repeat":"off|all|one",
+///   "shuffled":false,"action":"state|next|previous|jump|shuffle|unshuffle|remove|move|insert_next",
+///   "index":0,"to":1,"item":"id","seed":42}` — stateless queue plan:
+///   the shell sends its queue, core returns the new order/current.
 pub fn dispatch(request: &Value) -> Value {
     match request.get("op").and_then(Value::as_str) {
         Some("version") => json!({ "ok": true, "version": crate::version() }),
@@ -78,8 +82,104 @@ pub fn dispatch(request: &Value) -> Value {
                 Err(e) => json!({ "ok": false, "error": format!("{e:?}") }),
             }
         }
+        Some("queue") => queue_op(request),
         _ => json!({ "ok": false, "error": "unknown op" }),
     }
+}
+
+fn queue_op(request: &Value) -> Value {
+    use crate::queue::{PlayQueue, RepeatMode};
+    let items: Vec<String> = request
+        .get("items")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut q = PlayQueue::from_items(items);
+    if let Some(cur) = request.get("current").and_then(Value::as_u64) {
+        q.jump_to(cur as usize);
+    }
+    q.set_repeat(match request.get("repeat").and_then(Value::as_str) {
+        Some("all") => RepeatMode::All,
+        Some("one") => RepeatMode::One,
+        _ => RepeatMode::Off,
+    });
+    // `items` is the play order the shell is showing; `base_items` is
+    // the unshuffled order, needed only to unshuffle statelessly.
+    let mut shuffled = request
+        .get("shuffled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let index = request.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+    match request
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or("state")
+    {
+        "next" => {
+            q.next_track();
+        }
+        "previous" => {
+            q.previous_track();
+        }
+        "jump" => {
+            q.jump_to(index);
+        }
+        "shuffle" => {
+            q.shuffle(request.get("seed").and_then(Value::as_u64).unwrap_or(42));
+            shuffled = true;
+        }
+        "unshuffle" => {
+            if let Some(base) = request.get("base_items").and_then(Value::as_array) {
+                let cur_id = q.current().cloned();
+                let base: Vec<String> = base
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect();
+                let pos = cur_id.and_then(|id| base.iter().position(|b| *b == id));
+                q = PlayQueue::from_items(base);
+                if let Some(pos) = pos {
+                    q.jump_to(pos);
+                }
+            }
+            shuffled = false;
+        }
+        "remove" => {
+            q.remove(index);
+        }
+        "move" => {
+            let to = request.get("to").and_then(Value::as_u64).unwrap_or(0) as usize;
+            q.move_item(index, to);
+            shuffled = false;
+        }
+        "insert_next" => {
+            if let Some(item) = request.get("item").and_then(Value::as_str) {
+                q.insert_next(item.to_string());
+            }
+        }
+        "push" => {
+            if let Some(item) = request.get("item").and_then(Value::as_str) {
+                q.push(item.to_string());
+            }
+        }
+        _ => {}
+    }
+    json!({
+        "ok": true,
+        "items": q.items(),
+        "current": q.current_index(),
+        "repeat": match q.repeat() {
+            RepeatMode::All => "all",
+            RepeatMode::One => "one",
+            RepeatMode::Off => "off",
+        },
+        "shuffled": shuffled,
+    })
 }
 
 /// # Safety
@@ -131,6 +231,16 @@ mod tests {
         let r = dispatch(&json!({"op": "parse_lyrics", "text": "[00:01.00]hi"}));
         assert_eq!(r["lines"][0]["time_ms"], 1000);
         assert_eq!(dispatch(&json!({"op": "nope"}))["ok"], false);
+        let r = dispatch(&json!({"op": "queue", "items": ["a", "b", "c"],
+            "current": 0, "action": "next"}));
+        assert_eq!(r["current"], 1);
+        let r = dispatch(&json!({"op": "queue", "items": ["a", "b"],
+            "current": 1, "repeat": "all", "action": "next"}));
+        assert_eq!(r["current"], 0);
+        let r = dispatch(&json!({"op": "queue", "items": ["a", "b", "c", "d"],
+            "current": 0, "action": "shuffle", "seed": 7}));
+        assert_eq!(r["shuffled"], true);
+        assert_eq!(r["items"].as_array().unwrap().len(), 4);
     }
 
     #[test]
