@@ -39,8 +39,9 @@ code written from scratch. No code copied from any existing client.
 | PCM analysis: levels/loudness/tempo (`core::audio`) | done, synthetic-signal tests; coarse by design |
 | JSON FFI boundary (`core::ffi`) | done, tested |
 | Google sign-in / Spotify import / Discord presence | interface + stub only, needs user accounts/credentials |
-| Android shell (Compose, Media3 service, JNI) | debug APK builds (14 MB, arm64-v8a/armeabi-v7a/x86_64, Rust core .so inside); not yet run on a device |
-| Playback of real streams, downloads, library UI | planned |
+| Android shell (Compose, Media3 service, JNI) | full UI: Home/Search/Library/Settings, mini-player, Now Playing + queue + synced lyrics; MediaController playback; local playlists/favorites/history; debug APK builds (15 MB, 3 ABIs) |
+| Catalog content | sample tracks (labeled in-app) until live search is configured in Settings with the user's endpoint + API key; live results parse via core, streams not wired yet |
+| Downloads, account sign-in | planned / stub |
 | CI (fmt/clippy/test) | workflow written locally; push blocked until token gains workflow scope |
 
 ## License
