@@ -385,7 +385,7 @@ fun MiniPlayer(
     // a pill instead of a rounded rectangle. Same idiom as [FloatingBottomBar]
     // directly below it, so the two shapes are the same family.
     // GuiltyEars: a squared-off slab, not the upstream pill.
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
     Box(
         modifier = modifier
             .padding(horizontal = BAR_GUTTER)

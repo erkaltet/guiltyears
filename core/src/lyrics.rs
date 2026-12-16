@@ -10,6 +10,12 @@ use std::collections::BTreeMap;
 pub struct Word {
     pub time_ms: i64,
     pub text: String,
+    /// The segment exactly as written, spacing included. Whether a run
+    /// ends in whitespace is the only thing saying where one word stops
+    /// and a syllable of the next begins, so the shell needs it raw.
+    /// A closing stamp with no segment after it comes back as a word
+    /// with empty text/raw: it states where the previous word stopped.
+    pub raw: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +23,11 @@ pub struct LyricLine {
     pub time_ms: i64,
     pub text: String,
     pub words: Vec<Word>,
+    /// Enhanced-LRC duet voice (`v1:`, `v2:` after the stamp), lowercased.
+    pub singer: Option<String>,
+    /// The `<R>` alignment marker this app's own writer emits for a line
+    /// sung from the right-hand side of the panel.
+    pub alignment_end: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -39,6 +50,22 @@ fn parse_timestamp(s: &str) -> Option<i64> {
         }
         None => (s, 0),
     };
+    if frac_ms == 0 && !s.contains('.') {
+        // `mm:ss:ff` — the colon-fraction form some A2 writers emit.
+        let parts: Vec<&str> = s.split(':').collect();
+        if parts.len() == 3 && (2..=3).contains(&parts[2].len()) {
+            if let (Ok(m), Ok(sec), Ok(frac)) = (
+                parts[0].parse::<i64>(),
+                parts[1].parse::<i64>(),
+                parts[2].parse::<i64>(),
+            ) {
+                if sec < 60 && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit())) {
+                    let scale = if parts[2].len() == 3 { 1 } else { 10 };
+                    return Some((m * 60 + sec) * 1000 + frac * scale);
+                }
+            }
+        }
+    }
     let parts: Vec<&str> = main.split(':').collect();
     let nums: Option<Vec<i64>> = parts
         .iter()
@@ -82,35 +109,72 @@ fn parse_words(text: &str) -> (String, Vec<Word>) {
     let mut plain = String::new();
     let mut words = Vec::new();
     let mut rest = text;
-    // Text before the first word tag belongs to no word.
-    if let Some(pos) = rest.find('<') {
-        plain.push_str(&rest[..pos]);
-        rest = &rest[pos..];
-    }
-    while let Some(stripped) = rest.strip_prefix('<') {
-        let Some(end) = stripped.find('>') else { break };
-        let Some(time_ms) = parse_timestamp(&stripped[..end]) else {
+    loop {
+        let Some(pos) = rest.find('<') else {
+            plain.push_str(rest);
             break;
         };
-        let after = &stripped[end + 1..];
-        let next = after.find('<').unwrap_or(after.len());
-        let segment = &after[..next];
-        plain.push_str(segment);
-        if !segment.trim().is_empty() {
-            words.push(Word {
-                time_ms,
-                text: segment.trim().to_string(),
-            });
+        // A `<` that does not open a word stamp is sung text, not markup.
+        let stamp = rest[pos + 1..]
+            .find('>')
+            .and_then(|end| parse_timestamp(&rest[pos + 1..pos + 1 + end]).map(|t| (t, end)));
+        let Some((time_ms, end)) = stamp else {
+            plain.push_str(&rest[..pos + 1]);
+            rest = &rest[pos + 1..];
+            continue;
+        };
+        plain.push_str(&rest[..pos]);
+        let after = &rest[pos + 1 + end + 1..];
+        // The segment runs until the next word stamp; a bare `<` inside
+        // it is text and stays in the segment.
+        let mut seg_end = after.len();
+        let mut scan = 0;
+        while let Some(rel) = after[scan..].find('<') {
+            let at = scan + rel;
+            let is_stamp = after[at + 1..]
+                .find('>')
+                .map(|e| parse_timestamp(&after[at + 1..at + 1 + e]).is_some())
+                .unwrap_or(false);
+            if is_stamp {
+                seg_end = at;
+                break;
+            }
+            scan = at + 1;
         }
-        rest = &after[next..];
+        let segment = &after[..seg_end];
+        plain.push_str(segment);
+        // Every stamp becomes a word, even a closing stamp with no
+        // segment: that terminator is what gives the last sung word
+        // its end, and dropping it here would lose that.
+        words.push(Word {
+            time_ms,
+            text: segment.trim().to_string(),
+            raw: segment.to_string(),
+        });
+        rest = &after[seg_end..];
         if rest.is_empty() {
             break;
         }
     }
-    if !rest.is_empty() && !rest.starts_with('<') {
-        plain.push_str(rest);
-    }
     (plain.trim().to_string(), words)
+}
+
+/// Split an enhanced-LRC duet voice tag (`v1:`, `v2:`) off the front of
+/// a line body. The tag names the singer; it is not part of the words.
+fn split_voice_tag(rest: &str) -> (Option<String>, &str) {
+    let trimmed = rest.trim_start();
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 3 && (bytes[0] == b'v' || bytes[0] == b'V') {
+        let mut i = 1;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i > 1 && i < bytes.len() && bytes[i] == b':' {
+            let singer = trimmed[..i].to_lowercase();
+            return (Some(singer), trimmed[i + 1..].trim_start());
+        }
+    }
+    (None, rest)
 }
 
 impl Lyrics {
@@ -118,7 +182,7 @@ impl Lyrics {
         let mut lyrics = Lyrics::default();
         // (raw_time, text, raw_words) before offset is applied, since
         // the offset tag may appear after timed lines.
-        let mut raw: Vec<(i64, String, Vec<Word>)> = Vec::new();
+        let mut raw: Vec<(i64, String, Vec<Word>, Option<String>, bool)> = Vec::new();
         for line in input.lines() {
             let (tags, rest) = leading_tags(line);
             let mut times = Vec::new();
@@ -137,6 +201,13 @@ impl Lyrics {
             if times.is_empty() {
                 continue;
             }
+            // `<R>` alignment marker first, then the duet voice tag —
+            // the order this app's own writer emits them in.
+            let (alignment_end, rest) = match rest.strip_prefix("<R>") {
+                Some(stripped) => (true, stripped),
+                None => (false, rest),
+            };
+            let (singer, rest) = split_voice_tag(rest);
             let (text, words) = parse_words(rest);
             let first = times[0];
             for t in times {
@@ -146,15 +217,16 @@ impl Lyrics {
                     .map(|w| Word {
                         time_ms: w.time_ms + shift,
                         text: w.text.clone(),
+                        raw: w.raw.clone(),
                     })
                     .collect();
-                raw.push((t, text.clone(), shifted));
+                raw.push((t, text.clone(), shifted, singer.clone(), alignment_end));
             }
         }
         // Positive offset = lyrics appear sooner, so subtract it.
         lyrics.lines = raw
             .into_iter()
-            .map(|(t, text, words)| LyricLine {
+            .map(|(t, text, words, singer, alignment_end)| LyricLine {
                 time_ms: t - lyrics.offset_ms,
                 text,
                 words: words
@@ -162,8 +234,11 @@ impl Lyrics {
                     .map(|w| Word {
                         time_ms: w.time_ms - lyrics.offset_ms,
                         text: w.text,
+                        raw: w.raw,
                     })
                     .collect(),
+                singer,
+                alignment_end,
             })
             .collect();
         lyrics.lines.sort_by_key(|l| l.time_ms);
@@ -233,6 +308,28 @@ plain untimed text
         assert_eq!(line.words[1].time_ms, 25_000);
         assert_eq!(l.active_word(4, 25_100), Some(1));
         assert_eq!(l.active_word(4, 24_000), None);
+    }
+
+    #[test]
+    fn voice_alignment_raw_words_and_terminator() {
+        let l = Lyrics::parse(
+            "[00:01.00]v1: Hello there\n\
+             [00:03.00]<R>v2: <00:03.00>e<00:03.20>nough <00:03.60>now<00:04.00>\n\
+             [00:05:50]colon fraction",
+        );
+        assert_eq!(l.lines.len(), 3);
+        assert_eq!(l.lines[0].singer.as_deref(), Some("v1"));
+        assert_eq!(l.lines[0].text, "Hello there");
+        assert!(!l.lines[0].alignment_end);
+        assert_eq!(l.lines[1].singer.as_deref(), Some("v2"));
+        assert!(l.lines[1].alignment_end);
+        assert_eq!(l.lines[1].text, "enough now");
+        // Raw segments keep their spacing; the closing stamp survives
+        // as an empty terminator word.
+        let raws: Vec<&str> = l.lines[1].words.iter().map(|w| w.raw.as_str()).collect();
+        assert_eq!(raws, vec!["e", "nough ", "now", ""]);
+        assert_eq!(l.lines[1].words[3].time_ms, 4_000);
+        assert_eq!(l.lines[2].time_ms, 5_500);
     }
 
     #[test]

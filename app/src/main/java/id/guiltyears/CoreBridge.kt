@@ -4,22 +4,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Coarse boundary to the Rust core: one JSON request in, one JSON
- * response out, per batch operation. Implemented by the C++ JNI shim
- * in src/main/cpp, which forwards to the Rust C ABI.
+ * Coarse boundary to the GuiltyEars Rust core: one JSON request in,
+ * one JSON response out, per batch operation. Implemented by the
+ * C++ JNI shim in src/main/cpp, which forwards to the Rust C ABI.
+ *
+ * Every call is failure-isolated: a core that did not load, a native
+ * error, or a malformed response comes back as `{"ok":false}` (or
+ * null from the typed helpers), never as a crash. Callers fall back
+ * to their Kotlin path on anything but a validated ok result —
+ * playback must not depend on the native library.
  */
-data class LyricLine(val timeMs: Long, val text: String)
-
 object CoreBridge {
-    /** Why the native core failed to load, if it did. Shown in UI. */
+    /** Why the native core failed to load, if it did. */
     val loadError: String?
 
     init {
         loadError = try {
             System.loadLibrary("guiltyears_jni")
             null
-        } catch (e: UnsatisfiedLinkError) {
-            e.message ?: "UnsatisfiedLinkError"
+        } catch (e: LinkageError) {
+            e.message ?: "LinkageError"
         } catch (e: SecurityException) {
             e.message ?: "SecurityException"
         }
@@ -27,53 +31,81 @@ object CoreBridge {
 
     private external fun nativeCall(requestJson: String): String
 
+    /** One batch op. Never throws; failure is `{"ok":false,...}`. */
     fun call(request: JSONObject): JSONObject {
         if (loadError != null) {
             return JSONObject().put("ok", false).put("error", "core load failed: $loadError")
         }
-        return JSONObject(nativeCall(request.toString()))
+        return runCatching { JSONObject(nativeCall(request.toString())) }
+            .getOrElse { JSONObject().put("ok", false).put("error", it.message ?: "core call failed") }
     }
+
+    private fun okCall(request: JSONObject): JSONObject? =
+        call(request).takeIf { it.optBoolean("ok") }
 
     fun coreVersion(): String =
-        if (loadError != null) "unavailable ($loadError)"
-        else call(JSONObject().put("op", "version")).optString("version", "unknown")
+        okCall(JSONObject().put("op", "version"))?.optString("version")
+            ?.takeIf { it.isNotBlank() }
+            ?: "unavailable (${loadError ?: "core error"})"
 
     fun normalize(text: String): String =
-        call(JSONObject().put("op", "normalize").put("text", text))
-            .optString("normalized", text)
+        okCall(JSONObject().put("op", "normalize").put("text", text))
+            ?.optString("normalized")?.takeIf { it.isNotEmpty() }
+            ?: text
 
-    /** Stateless queue plan from the Rust core. */
-    fun queue(
-        items: List<String>,
-        baseItems: List<String>,
-        current: Int,
-        repeat: String,
-        shuffled: Boolean,
-        action: String,
-        index: Int = 0,
-        seed: Long = 42,
-    ): JSONObject = call(
-        JSONObject()
-            .put("op", "queue")
-            .put("items", JSONArray(items))
-            .put("base_items", JSONArray(baseItems))
-            .put("current", current)
-            .put("repeat", repeat)
-            .put("shuffled", shuffled)
-            .put("action", action)
-            .put("index", index)
-            .put("seed", seed),
-    )
-
-    fun parseLyrics(lrc: String): List<LyricLine> {
-        val lines = call(JSONObject().put("op", "parse_lyrics").put("text", lrc))
-            .optJSONArray("lines") ?: return emptyList()
-        return List(lines.length()) {
-            val o = lines.getJSONObject(it)
-            LyricLine(o.optLong("time_ms"), o.optString("text"))
+    /**
+     * A shuffled permutation of [indices] from the Rust queue engine,
+     * or null when the core could not produce a valid permutation —
+     * the caller then shuffles in Kotlin exactly as before.
+     *
+     * The queue op pins its current track, so a dummy pinned entry
+     * leads the list and every real index is movable.
+     */
+    fun shuffleIndices(indices: List<Int>, seed: Long): List<Int>? {
+        if (indices.size < 2) return indices
+        val items = JSONArray().put(PIN)
+        indices.forEach { items.put(it.toString()) }
+        val response = okCall(
+            JSONObject()
+                .put("op", "queue")
+                .put("items", items)
+                .put("base_items", items)
+                .put("current", 0)
+                .put("repeat", "off")
+                .put("shuffled", false)
+                .put("action", "shuffle")
+                .put("seed", seed),
+        ) ?: return null
+        val shuffled = response.optJSONArray("items") ?: return null
+        if (shuffled.length() != indices.size + 1) return null
+        if (shuffled.optString(0) != PIN) return null
+        val result = (1 until shuffled.length()).map {
+            shuffled.optString(it).toIntOrNull() ?: return null
         }
+        // A permutation of exactly the input, or it is not used.
+        if (result.sorted() != indices.sorted()) return null
+        return result
     }
 
-    fun parseSearch(json: String): JSONObject =
-        call(JSONObject().put("op", "parse_search").put("json", json))
+    /**
+     * Raw parse_lyrics response (`lines` with time_ms/text/singer/
+     * alignment_end/words), or null on any core failure. Mapping and
+     * validation live in [RustCore].
+     */
+    fun parseLyrics(lrc: String): JSONObject? =
+        okCall(JSONObject().put("op", "parse_lyrics").put("text", lrc))
+
+    /**
+     * Raw parse_search response (`rows` + `continuation`) for one
+     * InnerTube search response, or null on any core failure.
+     */
+    fun parseSearch(json: String, includeVideos: Boolean): JSONObject? =
+        okCall(
+            JSONObject()
+                .put("op", "parse_search")
+                .put("json", json)
+                .put("include_videos", includeVideos),
+        )
+
+    private const val PIN = "__guiltyears_pin__"
 }

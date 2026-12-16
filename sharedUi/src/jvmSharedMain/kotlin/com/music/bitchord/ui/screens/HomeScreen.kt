@@ -372,8 +372,11 @@ private fun HomeChipRow(
 @Composable
 private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val fill by animateColorAsState(if (selected) ink else ink.copy(alpha = CHIP_FILL_ALPHA), label = "chipFill")
-    val label by animateColorAsState(if (selected) MaterialTheme.colorScheme.surface else ink, label = "chipLabel")
+    val fill by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else ink.copy(alpha = CHIP_FILL_ALPHA),
+        label = "chipFill",
+    )
+    val label by animateColorAsState(if (selected) Color.White else ink, label = "chipLabel")
     Box(
         modifier = Modifier
             .clip(ChipShape)
@@ -391,7 +394,7 @@ private fun HomeChipItem(title: String, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-private val ChipShape = RoundedCornerShape(8.dp)
+private val ChipShape = RoundedCornerShape(percent = 50)
 private val CHIP_SPACING = 8.dp
 /** The unselected chip's fill: the page's ink, faint enough to sit on the backdrop. */
 private const val CHIP_FILL_ALPHA = 0.1f
@@ -686,6 +689,13 @@ private fun HomeTitle(
             modifier = Modifier.padding(bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_logo),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(width = logoHeight * LOGO_ASPECT, height = logoHeight),
+            )
+            Spacer(Modifier.width(12.dp))
             // GuiltyEars wordmark: two-tone type instead of the upstream logo.
             Text(
                 text = androidx.compose.ui.text.buildAnnotatedString {
@@ -713,8 +723,8 @@ private fun HomeTitle(
 /** The wordmark's height against the heading's font size. */
 private const val LOGO_TO_FONT = 0.9f
 
-/** ic_logo's viewport, 730 x 484. */
-private const val LOGO_ASPECT = 730f / 484f
+/** ic_logo's viewport, 200 x 240 (the GuiltyEars horned-headphones mark). */
+private const val LOGO_ASPECT = 200f / 240f
 
 /** Home's section headings, big and bold as on Apple Music's Home. */
 @Composable

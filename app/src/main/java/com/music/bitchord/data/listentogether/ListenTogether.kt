@@ -365,10 +365,9 @@ object ListenTogether {
      * The default party server this build ships pointed at, from `LISTEN_TOGETHER_SERVER`
      * in `local.properties` or build environment.
      */
-    val defaultServer: String = when (val res = parseAndNormalizeServerUrl(BuildConfig.LISTEN_TOGETHER_SERVER)) {
-        is ServerUrlValidationResult.Valid -> res.normalizedUrl
-        is ServerUrlValidationResult.Invalid -> error("Invalid BuildConfig.LISTEN_TOGETHER_SERVER: ${BuildConfig.LISTEN_TOGETHER_SERVER}")
-    }
+    // GuiltyEars removed Listen Together: no party server ships in the build,
+    // so hasServer stays false and no party can be created or joined.
+    val defaultServer: String = ""
 
     /**
      * The dynamic server currently determined to be healthy and available for IDLE operations.

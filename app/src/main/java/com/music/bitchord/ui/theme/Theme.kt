@@ -32,12 +32,12 @@ private val DarkColors = darkColorScheme(
     secondary = Color(0xFFFF7AC0),
     onSecondary = Color(0xFF2B0018),
     tertiary = Color(0xFF9B5DE5),
-    background = Color(0xFF0A0509),
+    background = Color(0xFF120812),
     onBackground = Color(0xFFF7EEF3),
-    surface = Color(0xFF160A12),
+    surface = Color(0xFF1B0F18),
     onSurface = Color(0xFFF7EEF3),
-    surfaceVariant = Color(0xFF25121E),
-    onSurfaceVariant = Color(0xFFB79AA9),
+    surfaceVariant = Color(0xFF2A1824),
+    onSurfaceVariant = Color(0xFFC9AEC0),
     outline = Color(0xFF3A1E2E),
 )
 

@@ -8,9 +8,9 @@
     android:shape="oval">
     <gradient
         android:angle="270"
-        android:centerColor="#FF1B2130"
+        android:centerColor="#FF25121E"
         android:centerY="0.45"
-        android:endColor="#FF07090E"
-        android:startColor="#FF2E3446"
+        android:endColor="#FF0A0509"
+        android:startColor="#FF3A142C"
         android:type="linear" />
 </shape>

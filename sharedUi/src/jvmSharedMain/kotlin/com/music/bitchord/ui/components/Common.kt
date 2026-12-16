@@ -869,7 +869,7 @@ fun SignInBanner(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomEnd = 26.dp, bottomStart = 6.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onSignIn),
     ) {
         // A card is a few hundred dp the reader is looking straight at, which
@@ -883,20 +883,40 @@ fun SignInBanner(
             blurRadius = 36.dp,
             colorFadeMillis = MESH_CYCLE_MILLIS,
         )
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp)) {
-            Text(
-                text = stringResource(Res.string.sign_in_youtube_music),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.W800,
-                color = Color.White,
-            )
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 18.dp)) {
+            // GuiltyEars composition: the mark leads, the ask sits beside it,
+            // and the button runs the card's full width underneath.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF160A12).copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(Res.drawable.ic_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(width = 28.dp, height = 34.dp),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    text = stringResource(Res.string.sign_in_youtube_music),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.W800,
+                    color = Color.White,
+                )
+            }
             Spacer(Modifier.height(16.dp))
             Row(
                 Modifier
-                    .clip(CircleShape)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
                     .background(Color.White)
-                    .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
             ) {
                 Image(
                     painter = painterResource(Res.drawable.ic_google_g),

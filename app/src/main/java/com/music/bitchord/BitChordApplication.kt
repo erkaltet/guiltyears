@@ -35,7 +35,6 @@ import com.music.bitchord.playback.BoundedContextPersistence
 import com.music.bitchord.playback.OriginalVersion
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.AndroidStreamHooks
-import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.settings.AppSettings
@@ -71,6 +70,11 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()
+        // The GuiltyEars Rust core: queue shuffle, LRC parsing and
+        // search-page parsing run through it, each with its Kotlin
+        // path as fallback. Installed before anything can search,
+        // shuffle or ask for lyrics.
+        id.guiltyears.RustCore.install()
         PlayerPlatform.install(AndroidPlayerHost(this))
         com.music.bitchord.ui.screens.SpeedDialSetting.enabled = AppSettings.homeSpeedDial
         com.music.bitchord.ui.AppUi.install(com.music.bitchord.ui.AndroidAppUiHost)
@@ -166,11 +170,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
         com.music.bitchord.playback.audio.LosslessOutput.init(this)
-        // Restores a party this device is still a member of, so a process death
-        // mid-session is something the rest of the party never sees. The socket
-        // and the clock offset are not restored — both are re-established on
-        // the next connect, which is the only way to be sure they are current.
-        ListenTogether.init(this)
+        // Listen Together was removed from GuiltyEars: no party is restored or joined.
         SearchHistory.init(this)
         LastPlayed.init(this)
         BoundedContextPersistence.init(this)

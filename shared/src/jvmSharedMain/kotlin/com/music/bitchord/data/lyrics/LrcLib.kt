@@ -1,6 +1,7 @@
 package com.music.bitchord.data.lyrics
 
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.rust.RustCoreHooks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -88,7 +89,20 @@ object LrcLib {
      * otherwise the line would blink out between two sung phrases. A stamp
      * with nothing after it closes the final line, so it always survives.
      */
+    /**
+     * The GuiltyEars Rust core parses first where the shell installed
+     * it; any miss — no core, core error, an empty answer for a
+     * document that plainly carries stamps — falls back to the
+     * Kotlin parser below, unchanged.
+     */
     fun parseLrc(lrc: String): List<LyricLine> {
+        val fromCore = runCatching { RustCoreHooks.lrcParser?.invoke(lrc) }.getOrNull()
+        if (!fromCore.isNullOrEmpty()) return fromCore
+        if (fromCore != null && !STAMP.containsMatchIn(lrc)) return fromCore
+        return parseLrcKotlin(lrc)
+    }
+
+    private fun parseLrcKotlin(lrc: String): List<LyricLine> {
         val all = lrc.lineSequence().flatMap { line ->
             // `[00:12.00][00:45.00]Chorus` is one line sung at each stamp: the
             // compressed form many LRC files use for a repeated chorus.

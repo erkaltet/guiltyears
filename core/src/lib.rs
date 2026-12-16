@@ -14,6 +14,7 @@ pub mod integrations;
 pub mod lyrics;
 pub mod model;
 pub mod queue;
+pub mod search_page;
 pub mod scrobble;
 pub mod text;
 pub mod transition;

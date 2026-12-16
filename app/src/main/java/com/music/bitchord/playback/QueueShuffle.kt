@@ -6,6 +6,7 @@ import androidx.media3.common.Player
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
+import id.guiltyears.RustCore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -210,10 +211,11 @@ object QueueShuffle {
         val userQueue = rest.filter { it.queueTier == QueueTier.USER_QUEUE }
         val context = rest.filter { it.queueTier == QueueTier.CONTEXT }
         val shuffledContext = if (context.size > 1) {
-            val s = context.shuffled()
+            val s = shuffledIndices(context.indices.toList()).map { context[it] }
             if (s == context) s.drop(1) + s.first() else s
         } else context
-        val autoplay = rest.filter { it.queueTier == QueueTier.AUTOPLAY }.shuffled()
+        val autoplaySongs = rest.filter { it.queueTier == QueueTier.AUTOPLAY }
+        val autoplay = shuffledIndices(autoplaySongs.indices.toList()).map { autoplaySongs[it] }
         return listOf(songs[startIndex]) + userQueue + shuffledContext + autoplay
     }
 
@@ -260,7 +262,7 @@ object QueueShuffle {
         val autoplayIndices = upcoming.indices.filter { upcoming[it].queueTier == QueueTier.AUTOPLAY }
 
         val shuffledContext = if (contextIndices.size > 1) {
-            avoidIdentityShuffle(contextIndices, contextIndices.shuffled())
+            avoidIdentityShuffle(contextIndices, shuffledIndices(contextIndices))
         } else {
             contextIndices
         }
@@ -285,8 +287,15 @@ object QueueShuffle {
         return shuffled.drop(1) + shuffled.first()
     }
 
-    private fun shuffledSection(indices: List<Int>): List<Int> =
-        avoidIdentityShuffle(indices, indices.shuffled())
+    /**
+     * One section's shuffled order, computed by the GuiltyEars Rust
+     * queue engine where it answers with a valid permutation, and
+     * by Kotlin's own shuffle where it does not. Either way the
+     * tier invariants above are untouched: only the order inside a
+     * section is ever decided here.
+     */
+    private fun shuffledIndices(indices: List<Int>): List<Int> =
+        RustCore.shuffleIndices(indices) ?: indices.shuffled()
 
     internal fun avoidIdentityShuffle(original: List<Int>, shuffled: List<Int>): List<Int> {
         if (original.size <= 1 || shuffled != original) return shuffled

@@ -47,8 +47,12 @@ pub fn dispatch(request: &Value) -> Value {
                     json!({
                         "time_ms": l.time_ms,
                         "text": l.text,
+                        "singer": l.singer,
+                        "alignment_end": l.alignment_end,
                         "words": l.words.iter()
-                            .map(|w| json!({ "time_ms": w.time_ms, "text": w.text }))
+                            .map(|w| json!({
+                                "time_ms": w.time_ms, "text": w.text, "raw": w.raw,
+                            }))
                             .collect::<Vec<_>>(),
                     })
                 })
@@ -57,34 +61,64 @@ pub fn dispatch(request: &Value) -> Value {
         }
         Some("parse_search") => {
             let text = request.get("json").and_then(Value::as_str).unwrap_or("");
-            match crate::innertube::parse_search_json(text) {
-                Ok(r) => json!({
-                    "ok": true,
-                    "tracks": r.tracks.iter().map(|t| json!({
-                        "id": t.id, "title": t.title,
-                        "artists": t.artists.iter().map(|a| a.name.clone()).collect::<Vec<_>>(),
-                        "album": t.album.as_ref().map(|a| a.title.clone()),
-                        "duration_ms": t.duration_ms,
-                        "thumbnail_url": t.thumbnail_url,
-                        "explicit": t.explicit,
-                    })).collect::<Vec<_>>(),
-                    "albums": r.albums.iter().map(|a| json!({
-                        "id": a.id, "title": a.title, "year": a.year,
-                    })).collect::<Vec<_>>(),
-                    "artists": r.artists.iter().map(|a| json!({
-                        "id": a.id, "name": a.name,
-                    })).collect::<Vec<_>>(),
-                    "playlists": r.playlists.iter().map(|p| json!({
-                        "id": p.id, "title": p.title, "track_count": p.track_count,
-                    })).collect::<Vec<_>>(),
-                    "continuation": r.continuation,
-                }),
-                Err(e) => json!({ "ok": false, "error": format!("{e:?}") }),
+            let include_videos = request
+                .get("include_videos")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            match serde_json::from_str::<Value>(text) {
+                Ok(root) => {
+                    let page = crate::search_page::parse_search_page(&root, include_videos);
+                    json!({
+                        "ok": true,
+                        "rows": page.rows.iter().map(search_row_json).collect::<Vec<_>>(),
+                        "continuation": page.continuation,
+                    })
+                }
+                Err(e) => json!({ "ok": false, "error": e.to_string() }),
             }
         }
         Some("queue") => queue_op(request),
         _ => json!({ "ok": false, "error": "unknown op" }),
     }
+}
+
+fn search_row_json(row: &crate::search_page::SearchRow) -> Value {
+    use crate::search_page::SearchRow;
+    match row {
+        SearchRow::TopTrack(song) => json!({ "kind": "top_track", "song": search_song_json(song) }),
+        SearchRow::Track(song) => json!({ "kind": "track", "song": search_song_json(song) }),
+        SearchRow::Browse(item) => json!({
+            "kind": "browse",
+            "browse_id": item.browse_id,
+            "title": item.title,
+            "subtitle": item.subtitle,
+            "thumbnail_url": item.thumbnail_url,
+            "browse_type": item.browse_type,
+        }),
+    }
+}
+
+fn search_song_json(song: &crate::search_page::SearchSong) -> Value {
+    json!({
+        "video_id": song.video_id,
+        "title": song.title,
+        "artist": song.artist,
+        "artist_segment": song.artist_segment,
+        "thumbnail_url": song.thumbnail_url,
+        "duration_text": song.duration_text,
+        "artist_id": song.artist_id,
+        "artists": song.artists.iter()
+            .map(|a| json!({ "name": a.name, "browse_id": a.id }))
+            .collect::<Vec<_>>(),
+        "album_id": song.album_id,
+        "album_name": song.album_name,
+        "is_video": song.is_video,
+        "is_podcast": song.is_podcast,
+        "is_explicit": song.is_explicit,
+        "set_video_id": song.set_video_id,
+        "feedback_token": song.feedback_token,
+        "private_upload": song.private_upload,
+    })
 }
 
 fn queue_op(request: &Value) -> Value {
@@ -187,7 +221,21 @@ fn queue_op(request: &Value) -> Value {
 /// The returned pointer must be freed with [`guiltyears_free`].
 #[no_mangle]
 pub unsafe extern "C" fn guiltyears_call(request: *const c_char) -> *mut c_char {
-    let response = if request.is_null() {
+    // A core panic must come back as an error the shell can fall
+    // back from, never as a process abort mid-playback.
+    let response = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dispatch_c(request))) {
+        Ok(response) => response,
+        Err(_) => json!({ "ok": false, "error": "core panic" }),
+    };
+    CString::new(response.to_string())
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+
+/// # Safety
+/// Same contract as [`guiltyears_call`].
+unsafe fn dispatch_c(request: *const c_char) -> Value {
+    if request.is_null() {
         json!({ "ok": false, "error": "null request" })
     } else {
         // SAFETY: caller guarantees a valid C string.
@@ -198,10 +246,7 @@ pub unsafe extern "C" fn guiltyears_call(request: *const c_char) -> *mut c_char 
             },
             Err(_) => json!({ "ok": false, "error": "invalid utf-8" }),
         }
-    };
-    CString::new(response.to_string())
-        .map(CString::into_raw)
-        .unwrap_or(std::ptr::null_mut())
+    }
 }
 
 /// # Safety

@@ -293,18 +293,11 @@ const val MESH_CYCLE_MILLIS = 3_600
  * Music's red and wanders off from there.
  */
 val WelcomeMeshPalettes: List<MeshPalette> = listOf(
-    // Red, violet, ember.
-    MeshPalette(listOf(Color(0xFFFA2D48), Color(0xFF7B2FF7), Color(0xFFFF7A45), Color(0xFF2E1A8A))),
-    // Sunset.
-    MeshPalette(listOf(Color(0xFFFF4E8A), Color(0xFFFF9A3C), Color(0xFFE0245E), Color(0xFF6A1B9A))),
-    // Ocean.
-    MeshPalette(listOf(Color(0xFF1E88E5), Color(0xFF00BFA5), Color(0xFF5E35B1), Color(0xFF0D47A1))),
-    // Aurora.
-    MeshPalette(listOf(Color(0xFF00C853), Color(0xFF00B8D4), Color(0xFF7C4DFF), Color(0xFF1A237E))),
-    // Grape and rose.
-    MeshPalette(listOf(Color(0xFFD500F9), Color(0xFFFF4081), Color(0xFF651FFF), Color(0xFF4A148C))),
-    // Gold.
-    MeshPalette(listOf(Color(0xFFFFB300), Color(0xFFFF5252), Color(0xFFF06292), Color(0xFF6D2E46))),
+    // GuiltyEars: Mommy magenta breathing over plum-black, never the rainbow.
+    MeshPalette(listOf(Color(0xFFE91E8C), Color(0xFFB30F68), Color(0xFF7A1E5C), Color(0xFF25121E))),
+    MeshPalette(listOf(Color(0xFFFF4FA3), Color(0xFFD81B7A), Color(0xFF5C1440), Color(0xFF160A12))),
+    MeshPalette(listOf(Color(0xFFC2187A), Color(0xFF8E1455), Color(0xFFE91E8C), Color(0xFF2E0F22))),
+    MeshPalette(listOf(Color(0xFFF06292), Color(0xFFB30F68), Color(0xFF4A1030), Color(0xFF0A0509))),
 )
 
 /**

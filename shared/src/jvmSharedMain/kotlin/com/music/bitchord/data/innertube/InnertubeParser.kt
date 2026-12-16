@@ -25,6 +25,7 @@ import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.VersionPair
 import com.music.bitchord.data.model.VersionTimeMap
 import com.music.bitchord.data.model.WatchTarget
+import com.music.bitchord.data.rust.RustCoreHooks
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -57,7 +58,21 @@ object InnertubeParser {
      */
     fun parseSearch(response: JsonObject): List<SearchResult> = parseSearchPage(response).rows
 
+    /**
+     * The GuiltyEars Rust core parses first where the shell installed
+     * it; any miss — no core, core error, zero rows for a response
+     * that plainly carries result rows — falls back to the Kotlin
+     * parser below, unchanged.
+     */
     fun parseSearchPage(response: JsonObject, includeVideos: Boolean = false): SearchPage {
+        val fromCore = runCatching {
+            RustCoreHooks.searchPageParser?.invoke(response, includeVideos)
+        }.getOrNull()
+        if (fromCore != null && fromCore.rows.isNotEmpty()) return fromCore
+        return parseSearchPageKotlin(response, includeVideos)
+    }
+
+    private fun parseSearchPageKotlin(response: JsonObject, includeVideos: Boolean = false): SearchPage {
         // The "All" tab spreads results across several shelf types (card shelf
         // for the top result, then one shelf per category). Its promoted top
         // result lives on the card itself, not in a responsive row, so read it

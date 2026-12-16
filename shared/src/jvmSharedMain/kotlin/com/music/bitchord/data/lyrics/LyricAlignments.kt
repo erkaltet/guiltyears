@@ -36,7 +36,7 @@ private const val MOSTLY_RIGHT = 0.85f
  * itself inside out. [types] maps a voice to `person`, `group` or `other`, and
  * a voice with no declaration is taken for a person.
  */
-internal fun lineAlignments(
+fun lineAlignments(
     singers: List<String?>,
     types: Map<String, String>,
 ): List<LyricAlignment> {
