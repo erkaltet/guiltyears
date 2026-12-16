@@ -59,6 +59,13 @@ class GuiltyEarsApplication : Application(), SingletonImageLoader.Factory, Confi
         if (!BuildConfig.DEBUG) System.setProperty("slf4j.internal.verbosity", "ERROR")
     }
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        // Paling awal: kalau aplikasi crash, penyebabnya dicatat di dalam
+        // aplikasi (CrashLog) biar bisa dikirim sekali tap pas dibuka lagi.
+        CrashLog.install(this)
+    }
+
     /** Asked for on first use rather than at launch; see [PlaylistSync.init]. */
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()

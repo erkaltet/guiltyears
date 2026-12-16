@@ -517,6 +517,10 @@ class MainActivity : AppCompatActivity() {
                 var showSplash by remember { mutableStateOf(true) }
                 if (showSplash) {
                     SplashOverlay(onDone = { showSplash = false })
+                } else {
+                    // Kalau sebelumnya crash, tawarkan kirim log-nya sekali
+                    // tap. Muncul setelah splash, di atas layar utama.
+                    CrashLogDialog()
                 }
                 }
             }
