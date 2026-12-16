@@ -1316,9 +1316,26 @@ object AppSettings {
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
         translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
-        if (highPerformanceMode.value) {
-            reduceAnimation.value = false
-            reduceDynamicBlur.value = false
+        // GuiltyEars light-scroll migration (2026-12-16 device report:
+        // scrolling lagged worse than the reference app). One-time: force
+        // every backdrop-sampling effect off regardless of stored prefs,
+        // because haze/glass/progressive blur recapture the page each
+        // scroll frame. Users can re-enable them in Settings afterwards.
+        if (!prefs.getBoolean(KEY_LIGHT_SCROLL_V1, false)) {
+            reduceDynamicBlur.value = true
+            liquidGlass.value = false
+            progressiveBlur.value = false
+            lyricsBlur.value = false
+            animatedCanvas.value = false
+            disableBlendEffects.value = true
+            prefs.edit()
+                .putBoolean(KEY_LIGHT_SCROLL_V1, true)
+                .putBoolean(KEY_REDUCE_BLUR, true)
+                .putBoolean(KEY_LIQUID_GLASS, false)
+                .putBoolean(KEY_PROGRESSIVE_BLUR, false)
+                .putBoolean(KEY_LYRICS_BLUR, false)
+                .putBoolean(KEY_ANIMATED_CANVAS, false)
+                .apply()
         }
         animatedCanvas.value = prefs.getBoolean(KEY_ANIMATED_CANVAS, false)
         disableArtistVideo.value = prefs.getBoolean(KEY_DISABLE_ARTIST_VIDEO, false)
@@ -2780,6 +2797,7 @@ object AppSettings {
     private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
+    private const val KEY_LIGHT_SCROLL_V1 = "light_scroll_v1"
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"

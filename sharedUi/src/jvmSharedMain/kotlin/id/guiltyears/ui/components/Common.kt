@@ -877,7 +877,7 @@ fun SignInBanner(
         MeshGradientBackground(
             palette = cyclingMeshPalette(WelcomeMeshPalettes, running = motion),
             modifier = Modifier.matchParentSize(),
-            continuous = true,
+            continuous = false, // GuiltyEars light-scroll: no per-frame mesh blur while scrolling
             paused = !motion,
             driftMillis = 6_000,
             blurRadius = 36.dp,

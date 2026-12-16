@@ -185,7 +185,7 @@ fun FloatingBottomBar(
     onActiveTabTap: () -> Unit = {},
 ) {
     // GuiltyEars slab bar: generous corners, not a full pill.
-    val pillShape = RoundedCornerShape(24.dp)
+    val pillShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomEnd = 28.dp, bottomStart = 10.dp)
     val container = MaterialTheme.colorScheme.surface
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
@@ -287,7 +287,7 @@ fun FloatingBottomBar(
                         scaleY = 1f - lag * STRETCH * SQUASH
                     }
                     .clip(pillShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
             )
         }
 

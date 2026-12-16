@@ -47,7 +47,7 @@ private val Magenta = Color(0xFFE91E8C)
  * handover below is a plain timed delay that does not depend on a decoder,
  * a completion listener, or the animation finishing.
  *
- * Total time on screen: ~1.2s. No tap-to-skip needed.
+ * Total time on screen: ~0.9s. No tap-to-skip needed.
  */
 @Composable
 fun SplashOverlay(onDone: () -> Unit) {
@@ -59,7 +59,7 @@ fun SplashOverlay(onDone: () -> Unit) {
         // Handover first, animation second: even if the animation somehow
         // never runs, the splash still leaves on time.
         launch {
-            delay(1_200)
+            delay(900)
             currentOnDone()
         }
         launch {

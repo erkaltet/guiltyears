@@ -295,7 +295,7 @@ object QueueShuffle {
      * section is ever decided here.
      */
     private fun shuffledIndices(indices: List<Int>): List<Int> =
-        RustCore.shuffleIndices(indices) ?: indices.shuffled()
+        indices.shuffled() // GuiltyEars: shuffle stays Kotlin; Rust JNI+JSON on main thread cost more than it saved
 
     internal fun avoidIdentityShuffle(original: List<Int>, shuffled: List<Int>): List<Int> {
         if (original.size <= 1 || shuffled != original) return shuffled

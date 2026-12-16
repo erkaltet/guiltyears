@@ -414,7 +414,7 @@ fun MiniPlayer(
                     )
                 },
             )
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), shape)
+            .border(1.5.dp, MaterialTheme.colorScheme.primary, shape)
             // Deliberately silent: the whole bar is the target, so it catches
             // stray taps meant for the page behind it, and the sheet rising is
             // its own confirmation. The glyphs on it still buzz.
@@ -499,7 +499,7 @@ fun MiniPlayer(
                         playPainter = rememberVectorPainter(Icons.Rounded.PlayArrow),
                         pausePainter = rememberVectorPainter(Icons.Rounded.Pause),
                         contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(GLYPH_SIZE),
                     )
                 }
