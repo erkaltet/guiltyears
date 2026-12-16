@@ -761,7 +761,7 @@ object AudioCache {
      */
     fun recordServed(spec: DataSpec, servedUrl: String) {
         if (!::cache.isInitialized) return
-        if (spec.!LegacyRenameMigration.isAppScheme(uri.scheme)) return
+        if (!LegacyRenameMigration.isAppScheme(spec.uri.scheme)) return
         val mediaId = mediaIdIn(spec.uri) ?: return
         val key = spec.key ?: keyFactory.buildCacheKey(spec)
         val origin = originOf(spec.uri, mediaId, servedUrl)

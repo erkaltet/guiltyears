@@ -651,7 +651,7 @@ private fun GuiltyEarsApp(
     androidx.compose.runtime.SideEffect { VolumeHud.suppressed = showNowPlaying }
     // The Top Picks and mood artwork loop forever; nobody sees it with the
     // app in the background or Now Playing pulled up over the page.
-    val appForeground = id.guiltyears.ui.rememberIsForeground()
+    val appForeground = _root_ide_package_.id.guiltyears.ui.rememberIsForeground()
     val artworkMotion = appForeground && !showNowPlaying
     // Top Picks turns over each hour; coming back to the app after a
     // turn-over is an open too.
@@ -745,7 +745,7 @@ private fun GuiltyEarsApp(
     // Google Drive backup's questions, asked in the frosted alert like the rest.
     val driveAlerts = remember { DriveBackupAlerts() }
     /** An addon search row tapped while the quality setting skips its addon; see [AddonBlockedAlert]. */
-    var blockedAddonSong by remember { mutableStateOf<id.guiltyears.data.model.Song?>(null) }
+    var blockedAddonSong by remember { mutableStateOf<_root_ide_package_.id.guiltyears.data.model.Song?>(null) }
     /** An addon a download just went ahead without, and why; see [SourceRegistry.addonsLeftOutOfDownloads]. */
     var addonLeftOutOfDownload by remember {
         mutableStateOf<Pair<String, SourceRegistry.DownloadExclusion>?>(null)
@@ -1109,7 +1109,7 @@ private fun GuiltyEarsApp(
     }
     // Playlists imported without (or instead of) a YouTube Music account live
     // in the app's own store, and sit on the same shelf as the downloaded ones.
-    val localPlaylists by id.guiltyears.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
+    val localPlaylists by _root_ide_package_.id.guiltyears.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
     val localPlaylistItems = localPlaylists.map { playlist ->
         ShelfItem(
             title = playlist.title,
@@ -1138,7 +1138,7 @@ private fun GuiltyEarsApp(
         val folder = LocalGroups.folderOf(open) ?: open
         if (openPage.songs !is UiState.Loading &&
             (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
-                id.guiltyears.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
+                _root_ide_package_.id.guiltyears.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
         ) {
             viewModel.reloadLocalDetail(open)
         }
@@ -1159,13 +1159,13 @@ private fun GuiltyEarsApp(
         }
     }
     LaunchedEffect(webdavUrl) {
-        if (topDetail?.browseId == id.guiltyears.data.webdav.WebDavConfig.BROWSE_ID) {
-            viewModel.reloadLocalDetail(id.guiltyears.data.webdav.WebDavConfig.BROWSE_ID)
+        if (topDetail?.browseId == _root_ide_package_.id.guiltyears.data.webdav.WebDavConfig.BROWSE_ID) {
+            viewModel.reloadLocalDetail(_root_ide_package_.id.guiltyears.data.webdav.WebDavConfig.BROWSE_ID)
         }
     }
     LaunchedEffect(smbHost) {
-        if (topDetail?.browseId == id.guiltyears.data.smb.SmbConfig.BROWSE_ID) {
-            viewModel.reloadLocalDetail(id.guiltyears.data.smb.SmbConfig.BROWSE_ID)
+        if (topDetail?.browseId == _root_ide_package_.id.guiltyears.data.smb.SmbConfig.BROWSE_ID) {
+            viewModel.reloadLocalDetail(_root_ide_package_.id.guiltyears.data.smb.SmbConfig.BROWSE_ID)
         }
     }
     val controller = rememberMediaController()
@@ -1446,7 +1446,7 @@ private fun GuiltyEarsApp(
     // above answers it, so this needs nothing more than the summary.
     fun uploadToWebDav(songs: List<Song>) {
         scope.launch {
-            val summary = id.guiltyears.data.webdav.WebDavUploads.upload(context, songs)
+            val summary = _root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.upload(context, songs)
             if (summary.total > 0) {
                 showQueueNotice(
                     context.getString(
@@ -1458,9 +1458,9 @@ private fun GuiltyEarsApp(
                 )
             }
             if (summary.uploaded > 0 &&
-                topDetail?.browseId == id.guiltyears.data.webdav.WebDavConfig.BROWSE_ID
+                topDetail?.browseId == _root_ide_package_.id.guiltyears.data.webdav.WebDavConfig.BROWSE_ID
             ) {
-                viewModel.reloadLocalDetail(id.guiltyears.data.webdav.WebDavConfig.BROWSE_ID)
+                viewModel.reloadLocalDetail(_root_ide_package_.id.guiltyears.data.webdav.WebDavConfig.BROWSE_ID)
             }
         }
     }
@@ -2588,7 +2588,7 @@ private fun GuiltyEarsApp(
     val replayPageOpen = replayEntryId != null || replayStory != null || showReplayShare
     val (replay, setReplayPeriod) = rememberReplayState(replayOpen, replayPageOpen)
     // The year the Home button offers. Read only while Home or the story is up.
-    val replayYear = id.guiltyears.ui.replay.year.rememberReplayYear(
+    val replayYear = _root_ide_package_.id.guiltyears.ui.replay.year.rememberReplayYear(
         active = selectedTab == TAB_HOME || yearStoryOpen,
     )
     val replayYearDescription = replayYear?.let {
@@ -2596,7 +2596,7 @@ private fun GuiltyEarsApp(
     }
     val replayYearBadge = remember(replayYear, replayYearDescription) {
         replayYear?.let { year ->
-            id.guiltyears.ui.screens.ReplayYearBadge(
+            _root_ide_package_.id.guiltyears.ui.screens.ReplayYearBadge(
                 year = year.year,
                 artworkUrl = year.data.summary.songs.firstOrNull()?.song?.thumbnailUrl,
                 contentDescription = replayYearDescription.orEmpty(),
@@ -3411,7 +3411,7 @@ private fun GuiltyEarsApp(
                                         null
                                     },
                                     onUpload = if (isDownloads &&
-                                        id.guiltyears.data.webdav.WebDavConfig.isConfigured(webdavUrl)
+                                        _root_ide_package_.id.guiltyears.data.webdav.WebDavConfig.isConfigured(webdavUrl)
                                     ) {
                                         { selected -> uploadToWebDav(selected) }
                                     } else {
@@ -3821,7 +3821,7 @@ private fun GuiltyEarsApp(
                                         EntityType.TRACK -> {
                                             // Play the track by its video id
                                             playRadio(
-                                                id.guiltyears.data.model.Song(
+                                                _root_ide_package_.id.guiltyears.data.model.Song(
                                                     videoId = entity.id,
                                                     title = entity.title,
                                                     artist = entity.subtitle,
@@ -4699,8 +4699,8 @@ private fun GuiltyEarsApp(
                 // server. Closed first, unlike a download — progress and
                 // the summary notice live outside the sheet.
                 onUploadToWebDav =
-                    if (id.guiltyears.data.webdav.WebDavConfig.isConfigured(webdavUrl) &&
-                        id.guiltyears.data.webdav.WebDavUploads.isUploadable(song)
+                    if (_root_ide_package_.id.guiltyears.data.webdav.WebDavConfig.isConfigured(webdavUrl) &&
+                        _root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.isUploadable(song)
                     ) {
                         {
                             songActions = null
@@ -4751,7 +4751,7 @@ private fun GuiltyEarsApp(
                     ?.let { id ->
                         {
                             songActions = null
-                            id.guiltyears.data.spotify.LocalPlaylistStore.removeSong(id, song)
+                            _root_ide_package_.id.guiltyears.data.spotify.LocalPlaylistStore.removeSong(id, song)
                             viewModel.reloadLocalDetail(id)
                         }
                     },
@@ -5077,7 +5077,7 @@ private fun GuiltyEarsApp(
                         hazeState = playerMenuHaze,
                         inPlayerSheet = true,
                         preview = if (menuFromQueue) {
-                            { song -> id.guiltyears.ui.player.QueueSongPreview(song) }
+                            { song -> _root_ide_package_.id.guiltyears.ui.player.QueueSongPreview(song) }
                         } else null,
                         onDismiss = { songActions = null },
                         onPreviewClick = { song ->
@@ -5139,7 +5139,7 @@ private fun GuiltyEarsApp(
 
         // ---- Replay year story ----
         // Mounted over the window like the Replay story, for the same reason.
-        id.guiltyears.ui.replay.year.ReplayYearHost(
+        _root_ide_package_.id.guiltyears.ui.replay.year.ReplayYearHost(
             year = replayYear,
             open = yearStoryOpen,
             onClose = { yearStoryOpen = false },
@@ -5159,7 +5159,7 @@ private fun GuiltyEarsApp(
                 hazeState = hazeState,
                 onDismiss = { songActions = null },
                 preview = if (menuFromQueue) {
-                    { song -> id.guiltyears.ui.player.QueueSongPreview(song) }
+                    { song -> _root_ide_package_.id.guiltyears.ui.player.QueueSongPreview(song) }
                 } else null,
                 // Tapping the lifted track opens its album, as Apple Music's does.
                 onPreviewClick = { song ->
@@ -5585,7 +5585,7 @@ private fun GuiltyEarsApp(
                 } ?: importEditable?.let { p ->
                     { name: String ->
                         browseActions = null
-                        id.guiltyears.data.spotify.LocalPlaylistStore.renamePlaylist(p.browseId, name.trim())
+                        _root_ide_package_.id.guiltyears.data.spotify.LocalPlaylistStore.renamePlaylist(p.browseId, name.trim())
                         viewModel.retitleDetail(p.browseId, name.trim())
                     }
                 },
@@ -5632,7 +5632,7 @@ private fun GuiltyEarsApp(
                     {
                         browseActions = null
                         if (detail?.browseId == p.browseId) viewModel.closeDetail()
-                        id.guiltyears.data.spotify.LocalPlaylistStore.deletePlaylist(p.browseId)
+                        _root_ide_package_.id.guiltyears.data.spotify.LocalPlaylistStore.deletePlaylist(p.browseId)
                     }
                 },
                 onDeleteDownload = target.downloadId?.let { id ->
@@ -5978,7 +5978,7 @@ private fun GuiltyEarsApp(
                 canSubmit = { it[0].isNotBlank() },
                 testFailedRes = R.string.webdav_test_failed,
                 onTest = { (url, username, password) ->
-                    id.guiltyears.data.webdav.WebDavRepository.testConnection(
+                    _root_ide_package_.id.guiltyears.data.webdav.WebDavRepository.testConnection(
                         url.trim(),
                         username.trim(),
                         password,
@@ -6028,7 +6028,7 @@ private fun GuiltyEarsApp(
                 canSubmit = { it[0].isNotBlank() && it[1].isNotBlank() },
                 testFailedRes = R.string.smb_test_failed,
                 onTest = { (host, share, folder, username, password) ->
-                    id.guiltyears.data.smb.SmbRepository.testConnection(
+                    _root_ide_package_.id.guiltyears.data.smb.SmbRepository.testConnection(
                         host.trim(),
                         share.trim(),
                         folder.trim(),
@@ -6052,25 +6052,25 @@ private fun GuiltyEarsApp(
         // and mini player like every other alert. Backing out is a skip —
         // leaving the batch suspended on a dismissed dialog would hang the
         // upload with no way to reach the question again.
-        val uploadConflict by id.guiltyears.data.webdav.WebDavUploads.conflict.collectAsStateWithLifecycle()
+        val uploadConflict by _root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.conflict.collectAsStateWithLifecycle()
         uploadConflict?.let { req ->
             var applyToAll by remember(req) { mutableStateOf(false) }
-            val answer: (id.guiltyears.data.webdav.WebDavUploads.Choice) -> Unit = { choice ->
+            val answer: (_root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.Choice) -> Unit = { choice ->
                 req.answer.complete(
-                    id.guiltyears.data.webdav.WebDavUploads.Resolution(choice, applyToAll),
+                    _root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.Resolution(choice, applyToAll),
                 )
             }
-            BackHandler { answer(id.guiltyears.data.webdav.WebDavUploads.Choice.SKIP) }
+            BackHandler { answer(_root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.Choice.SKIP) }
             WebDavConflictAlert(
                 hazeState = hazeState,
                 fileName = req.fileName,
                 showApplyToAll = req.remaining > 0,
                 applyToAll = applyToAll,
                 onApplyToAllChange = { applyToAll = it },
-                onOverwrite = { answer(id.guiltyears.data.webdav.WebDavUploads.Choice.OVERWRITE) },
-                onKeepBoth = { answer(id.guiltyears.data.webdav.WebDavUploads.Choice.KEEP_BOTH) },
-                onSkip = { answer(id.guiltyears.data.webdav.WebDavUploads.Choice.SKIP) },
-                onDismiss = { answer(id.guiltyears.data.webdav.WebDavUploads.Choice.SKIP) },
+                onOverwrite = { answer(_root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.Choice.OVERWRITE) },
+                onKeepBoth = { answer(_root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.Choice.KEEP_BOTH) },
+                onSkip = { answer(_root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.Choice.SKIP) },
+                onDismiss = { answer(_root_ide_package_.id.guiltyears.data.webdav.WebDavUploads.Choice.SKIP) },
             )
         }
 

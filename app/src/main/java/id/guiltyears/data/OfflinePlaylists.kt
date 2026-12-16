@@ -284,6 +284,6 @@ fun OfflinePlaylist.toGroup(): LocalGroup = LocalGroup(
     title = title,
     subtitle = "",
     thumbnailUrl = if (isLiked) null else songs.firstNotNullOfOrNull { it.thumbnailUrl },
-    type = id.guiltyears.data.model.BrowseType.PLAYLIST,
+    type = _root_ide_package_.id.guiltyears.data.model.BrowseType.PLAYLIST,
     songs = songs,
 )

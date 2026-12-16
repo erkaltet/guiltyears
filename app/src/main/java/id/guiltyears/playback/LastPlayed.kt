@@ -151,10 +151,10 @@ object LastPlayed {
     ) {
         fun toSong(): Song {
             val resolvedTier = when (tier) {
-                "USER_QUEUE" -> id.guiltyears.data.model.QueueTier.USER_QUEUE
-                "CONTEXT" -> id.guiltyears.data.model.QueueTier.CONTEXT
-                "AUTOPLAY" -> id.guiltyears.data.model.QueueTier.AUTOPLAY
-                else -> if (auto) id.guiltyears.data.model.QueueTier.AUTOPLAY else id.guiltyears.data.model.QueueTier.CONTEXT
+                "USER_QUEUE" -> _root_ide_package_.id.guiltyears.data.model.QueueTier.USER_QUEUE
+                "CONTEXT" -> _root_ide_package_.id.guiltyears.data.model.QueueTier.CONTEXT
+                "AUTOPLAY" -> _root_ide_package_.id.guiltyears.data.model.QueueTier.AUTOPLAY
+                else -> if (auto) _root_ide_package_.id.guiltyears.data.model.QueueTier.AUTOPLAY else _root_ide_package_.id.guiltyears.data.model.QueueTier.CONTEXT
             }
             return Song(
                 videoId = id,
@@ -170,7 +170,7 @@ object LastPlayed {
                 radioName = radio,
                 playbackSource = source,
                 playbackSourceType = sourceType?.let {
-                    runCatching { id.guiltyears.data.model.PlaybackSourceType.valueOf(it) }.getOrNull()
+                    runCatching { _root_ide_package_.id.guiltyears.data.model.PlaybackSourceType.valueOf(it) }.getOrNull()
                 },
                 playbackSourceId = sourceId,
                 localUri = local,

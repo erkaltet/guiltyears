@@ -84,20 +84,28 @@ fun SplashOverlay(onDone: () -> Unit) {
         } else {
             AndroidView(
                 factory = { ctx ->
-                    VideoView(ctx).apply {
-                        setVideoURI(
-                            Uri.parse("android.resource://${ctx.packageName}/${R.raw.splash}"),
-                        )
-                        setOnPreparedListener { player ->
-                            player.isLooping = false
-                            start()
+                    // The splash must never be the thing that crashes the
+                    // launch: any decoder/View failure falls back to the
+                    // static mark above, and the timeout still hands over.
+                    val view = VideoView(ctx)
+                    runCatching {
+                        view.apply {
+                            setOnPreparedListener { player ->
+                                player.isLooping = false
+                                runCatching { start() }
+                                    .onFailure { videoFailed = true }
+                            }
+                            setOnCompletionListener { finish() }
+                            setOnErrorListener { _, _, _ ->
+                                videoFailed = true
+                                true
+                            }
+                            setVideoURI(
+                                Uri.parse("android.resource://${ctx.packageName}/${R.raw.splash}"),
+                            )
                         }
-                        setOnCompletionListener { finish() }
-                        setOnErrorListener { _, _, _ ->
-                            videoFailed = true
-                            true
-                        }
-                    }
+                    }.onFailure { videoFailed = true }
+                    view
                 },
                 modifier = Modifier.fillMaxSize(),
             )

@@ -129,6 +129,9 @@ class GuiltyEarsApplication : Application(), SingletonImageLoader.Factory, Confi
         // threads racing to create it. Joined before onCreate returns, so
         // nothing that runs after startup can see any of them half open.
         val backgroundInit = thread(name = "startup-init") {
+          // An uncaught exception on a startup thread kills the process
+          // before the first frame; a failed optional init must not.
+          runCatching {
             SourceRegistry.init(this)
             AndroidStreamHooks.initInnerTubeX(this)
             // Its own directory: canvas clips are looping video, not audio, and
@@ -137,6 +140,7 @@ class GuiltyEarsApplication : Application(), SingletonImageLoader.Factory, Confi
             // all — it is the fix for canvas clips re-fetching the same few
             // seconds of video from the network on every loop.
             CanvasCache.init(this)
+          }.onFailure { android.util.Log.e("GuiltyEars", "startup-init failed", it) }
         }
         // Migration-safe: an old single cookie becomes the first encrypted
         // session, while newer installs restore the profile the listener chose.
@@ -194,7 +198,8 @@ class GuiltyEarsApplication : Application(), SingletonImageLoader.Factory, Confi
         // including the orphan reclamation, which treats the record as its list
         // of live files — still sees a fully loaded one.
         val recordInit = thread(name = "startup-records") {
-            Downloads.init(this)
+            runCatching { Downloads.init(this) }
+                .onFailure { android.util.Log.e("GuiltyEars", "startup-records failed", it) }
         }
         // The device's own listening record. Opened here rather than in
         // PlaybackService because the Replay page reads it from the UI side and

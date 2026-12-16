@@ -134,8 +134,8 @@ object PartyPersonalQueueStash {
         val sourceId: String? = null,
     ) {
         fun toSong(): Song {
-            val resolvedTier = tier?.let { runCatching { id.guiltyears.data.model.QueueTier.valueOf(it) }.getOrNull() }
-                ?: if (auto) id.guiltyears.data.model.QueueTier.AUTOPLAY else id.guiltyears.data.model.QueueTier.CONTEXT
+            val resolvedTier = tier?.let { runCatching { _root_ide_package_.id.guiltyears.data.model.QueueTier.valueOf(it) }.getOrNull() }
+                ?: if (auto) _root_ide_package_.id.guiltyears.data.model.QueueTier.AUTOPLAY else _root_ide_package_.id.guiltyears.data.model.QueueTier.CONTEXT
             return Song(
                 videoId = id,
                 title = title,
@@ -150,7 +150,7 @@ object PartyPersonalQueueStash {
                 radioName = radio,
                 playbackSource = source,
                 playbackSourceType = sourceType?.let {
-                    runCatching { id.guiltyears.data.model.PlaybackSourceType.valueOf(it) }.getOrNull()
+                    runCatching { _root_ide_package_.id.guiltyears.data.model.PlaybackSourceType.valueOf(it) }.getOrNull()
                 },
                 playbackSourceId = sourceId,
                 localUri = local,
