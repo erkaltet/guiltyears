@@ -146,10 +146,10 @@
     <string name="dolby_atmos_open_failed">Kunde inte öppna Dolby Atmos-inställningar</string>
     <string name="update_available">Uppdatering tillgänglig: v%1$s</string>
     <string name="software_update">Programuppdatering</string>
-    <string name="update_available_body">bitchord %1$s finns att ladda ner.</string>
-    <string name="update_downloading_body">Laddar ner bitchord %1$s…</string>
-    <string name="update_ready_body">bitchord %1$s är redo att installeras.</string>
-    <string name="update_failed_body">Kunde inte ladda ner bitchord %1$s.</string>
+    <string name="update_available_body">guiltyears %1$s finns att ladda ner.</string>
+    <string name="update_downloading_body">Laddar ner guiltyears %1$s…</string>
+    <string name="update_ready_body">guiltyears %1$s är redo att installeras.</string>
+    <string name="update_failed_body">Kunde inte ladda ner guiltyears %1$s.</string>
     <string name="download_now">Ladda ner nu</string>
     <string name="install_now">Installera nu</string>
     <string name="later">Senare</string>
@@ -184,7 +184,7 @@
     <string name="widget_previous">Föregående</string>
     <string name="widget_artwork">Albumomslag</string>
     <string name="widget_nothing_played">Inget spelat ännu</string>
-    <string name="widget_open_bitchord">Öppna GuiltyEars</string>
+    <string name="widget_open_guiltyears">Öppna GuiltyEars</string>
     <string name="widget_preview_title">Låttitel</string>
     <string name="widget_preview_artist">Artist</string>
     <string name="widget_pill_label">Spelar nu 4×1</string>
@@ -526,7 +526,7 @@
     <string name="shared_link">Delad länk</string>
     <string name="opened_file">Öppnad fil</string>
     <string name="radio_started">%1$s-radio startad</string>
-    <string name="saved_to_bitchord_folder">Sparad till Musik/GuiltyEars</string>
+    <string name="saved_to_guiltyears_folder">Sparad till Musik/GuiltyEars</string>
     <string name="nothing_downloading">Inget laddas ner</string>
     <string name="nothing_to_explore">Inget att utforska just nu</string>
     <string name="no_youtube_music_results">Inga resultat från YouTube Music</string>
@@ -890,7 +890,7 @@
     </plurals>
     <string name="no_local_albums">Inget här tillhör ett album eller en spellista ännu. Ladda ner ett komplett album eller en spellista så visas det här.</string>
     <string name="play_your_replay">Spela din Replay</string>
-    <string name="counted_on_device_with_bitchord">Räknat på den här enheten med GuiltyEars</string>
+    <string name="counted_on_device_with_guiltyears">Räknat på den här enheten med GuiltyEars</string>
     <string name="this_month">Den här månaden</string>
     <string name="replay_this_week">Den här veckan</string>
     <string name="replay_period_weekly">Veckovis</string>
