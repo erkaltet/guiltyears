@@ -70,44 +70,54 @@ class GuiltyEarsApplication : Application(), SingletonImageLoader.Factory, Confi
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 
+    private fun safeInit(step: String, block: () -> Unit) {
+        runCatching(block).onFailure {
+            android.util.Log.e("GuiltyEars", "startup step failed: $step", it)
+        }
+    }
+
     @OptIn(UnstableApi::class)
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
         // Rename migration first: preference files still carrying the
         // pre-rename prefix move to the new names before anything opens one.
-        LegacyRenameMigration.migratePrefsFiles(this)
+        safeInit("LegacyRenameMigration") { LegacyRenameMigration.migratePrefsFiles(this) }
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
-        AndroidStreamHooks.installEarly()
+        safeInit("AndroidStreamHooks.installEarly") { AndroidStreamHooks.installEarly() }
         // The GuiltyEars Rust core: queue shuffle, LRC parsing and
         // search-page parsing run through it, each with its Kotlin
         // path as fallback. Installed before anything can search,
         // shuffle or ask for lyrics.
-        id.guiltyears.RustCore.install()
-        PlayerPlatform.install(AndroidPlayerHost(this))
-        id.guiltyears.ui.screens.SpeedDialSetting.enabled = AppSettings.homeSpeedDial
-        id.guiltyears.ui.AppUi.install(id.guiltyears.ui.AndroidAppUiHost)
+        safeInit("RustCore.install") { id.guiltyears.RustCore.install() }
+        safeInit("PlayerPlatform.install") { PlayerPlatform.install(AndroidPlayerHost(this)) }
+        safeInit("SpeedDialSetting") {
+            id.guiltyears.ui.screens.SpeedDialSetting.enabled = AppSettings.homeSpeedDial
+        }
+        safeInit("AppUi.install") { id.guiltyears.ui.AppUi.install(id.guiltyears.ui.AndroidAppUiHost) }
         // The shared data layer (lyrics, the YouTube Music client) logs to
         // logcat on debug builds only, as the app's own DebugLog always has.
-        if (BuildConfig.DEBUG) {
-            DebugLog.sink = DebugLog.Sink { level, tag, message, error ->
-                when (level) {
-                    'D' -> android.util.Log.d(tag, message, error)
-                    'I' -> android.util.Log.i(tag, message, error)
-                    'W' -> android.util.Log.w(tag, message, error)
-                    else -> android.util.Log.e(tag, message, error)
+        safeInit("logging") {
+            if (BuildConfig.DEBUG) {
+                DebugLog.sink = DebugLog.Sink { level, tag, message, error ->
+                    when (level) {
+                        'D' -> android.util.Log.d(tag, message, error)
+                        'I' -> android.util.Log.i(tag, message, error)
+                        'W' -> android.util.Log.w(tag, message, error)
+                        else -> android.util.Log.e(tag, message, error)
+                    }
                 }
+            } else {
+                // R8 strips android.util.Log from a release build (proguard-rules.pro);
+                // this stops Media3 composing the lines it would have handed it.
+                androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
+                // java.util.logging reaches logcat without android.util.Log, through
+                // the handler Android installs on its root logger — the Discord
+                // gateway's connection chatter went out that way.
+                java.util.logging.LogManager.getLogManager().reset()
+                java.util.logging.Logger.getLogger("").level = java.util.logging.Level.OFF
             }
-        } else {
-            // R8 strips android.util.Log from a release build (proguard-rules.pro);
-            // this stops Media3 composing the lines it would have handed it.
-            androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
-            // java.util.logging reaches logcat without android.util.Log, through
-            // the handler Android installs on its root logger — the Discord
-            // gateway's connection chatter went out that way.
-            java.util.logging.LogManager.getLogManager().reset()
-            java.util.logging.Logger.getLogger("").level = java.util.logging.Level.OFF
         }
         // Compose re-votes the window's frame rate from dispatchDraw on every
         // frame (API 35+), and Samsung's View logs each vote together with a
@@ -115,158 +125,160 @@ class GuiltyEarsApplication : Application(), SingletonImageLoader.Factory, Confi
         // minutes, two stack traces built on the main thread per frame. The app
         // asks for its refresh rate itself (MainActivity.applyPerformanceMode),
         // so those votes buy nothing — and they kept resetting that request.
-        ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
+        safeInit("ComposeUiFlags") { ComposeUiFlags.isAdaptiveRefreshRateEnabled = false }
         // The Spotify library and import live in the shared module; the tokens are the WebView's.
-        SpotifyLibrary.auth = SpotifyLibrary.Auth {
-            SpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, SpotifyToken.clientToken()) }
+        safeInit("SpotifyLibrary.auth") {
+            SpotifyLibrary.auth = SpotifyLibrary.Auth {
+                SpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, SpotifyToken.clientToken()) }
+            }
         }
         // The per-app language picker, which YouTube Music's `hl` follows.
         // Full tag (zh-Hant / zh-Hans preserved); Innertube maps to hl/gl.
-        Innertube.appLanguage = { AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() }
-        migrateScriptOnlyAppLocale()
-        LyricsTranslation.cacheDir = cacheDir
+        safeInit("Innertube.appLanguage") {
+            Innertube.appLanguage = {
+                runCatching { AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() }.getOrNull()
+            }
+            migrateScriptOnlyAppLocale()
+        }
+        safeInit("LyricsTranslation.cacheDir") { LyricsTranslation.cacheDir = cacheDir }
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
         authStore = AuthStore(this)
         // Opened off the main thread, alongside everything below: none of these
-        // reads a setting or the session, and between them they are the slowest
-        // opens at startup — SourceRegistry's encrypted store most of all.
-        // Started only once [AuthStore] exists, because both encrypted stores
-        // share one keystore master key and a first launch must not have two
-        // threads racing to create it. Joined before onCreate returns, so
-        // nothing that runs after startup can see any of them half open.
+        // reads a setting or the session, and SourceRegistry's encrypted store is
+        // the slowest open at startup. Started only once [AuthStore] exists,
+        // because both encrypted stores share one keystore master key and a first
+        // launch must not have two threads racing to create it. Joined before
+        // onCreate returns so callers see SourceRegistry ready.
         val backgroundInit = thread(name = "startup-init") {
-          // An uncaught exception on a startup thread kills the process
-          // before the first frame; a failed optional init must not.
-          runCatching {
-            SourceRegistry.init(this)
-            AndroidStreamHooks.initInnerTubeX(this)
-            // Its own directory: canvas clips are looping video, not audio, and
-            // belong in a cache AudioCache's own limit and eviction policy were
-            // never sized for. See CanvasCache's doc for why this one exists at
-            // all — it is the fix for canvas clips re-fetching the same few
-            // seconds of video from the network on every loop.
-            CanvasCache.init(this)
-          }.onFailure { android.util.Log.e("GuiltyEars", "startup-init failed", it) }
+            safeInit("SourceRegistry.init") { SourceRegistry.init(this) }
         }
         // Migration-safe: an old single cookie becomes the first encrypted
         // session, while newer installs restore the profile the listener chose.
-        val restoredSession = authStore.activeSession
-        if (restoredSession != null && authStore.activeAccountId == null) {
-            authStore.select(restoredSession.accountId, restoredSession.activeProfileId)
+        safeInit("restoreSession") {
+            val restoredSession = authStore.activeSession
+            if (restoredSession != null && authStore.activeAccountId == null) {
+                authStore.select(restoredSession.accountId, restoredSession.activeProfileId)
+            }
+            authStore.cookie = restoredSession?.cookie
+            Innertube.cookie = restoredSession?.cookie
+            // Which account that cookie actually acts as. Read here rather than on
+            // demand so the answer is usually in hand before the first request needs
+            // it: a play registered under the wrong account is indistinguishable, to
+            // the listener, from one that was never registered at all. Fire and
+            // forget — every caller works without it, just less precisely.
+            if (restoredSession != null) {
+                // After the cookie, never before: setting the cookie clears any
+                // channel the last session was acting as, so restoring the choice
+                // first would restore it into the value about to be wiped.
+                restoredSession.profiles.firstOrNull { it.profileId == restoredSession.activeProfileId }
+                    ?.let { Innertube.selectChannel(it.pageId, it.dataSyncId, it.authUser) }
+                CoroutineScope(Dispatchers.IO).launch {
+                    runCatching { Innertube.ensureSessionScope() }
+                        .onFailure { android.util.Log.w("GuiltyEars", "ensureSessionScope failed", it) }
+                }
+            }
         }
-        authStore.cookie = restoredSession?.cookie
-        Innertube.cookie = restoredSession?.cookie
-        // Which account that cookie actually acts as. Read here rather than on
-        // demand so the answer is usually in hand before the first request needs
-        // it: a play registered under the wrong account is indistinguishable, to
-        // the listener, from one that was never registered at all. Fire and
-        // forget — every caller works without it, just less precisely.
-        if (restoredSession != null) {
-            // After the cookie, never before: setting the cookie clears any
-            // channel the last session was acting as, so restoring the choice
-            // first would restore it into the value about to be wiped.
-            restoredSession.profiles.firstOrNull { it.profileId == restoredSession.activeProfileId }
-                ?.let { Innertube.selectChannel(it.pageId, it.dataSyncId, it.authUser) }
-            CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
-        }
-        AppSettings.init(this, authStore)
+        safeInit("AppSettings.init") { AppSettings.init(this, authStore) }
         // The durable scrobble queue: it has to be open before the first listen
         // can be accepted, and delivery starts from the flush below.
-        ScrobbleRetry.install(this)
+        safeInit("ScrobbleRetry.install") { ScrobbleRetry.install(this) }
         // After AppSettings: fetches Automix's models as soon as Automix is on,
         // rather than waiting for the first song it would mix.
-        id.guiltyears.playback.karaoke.KaraokeDevice.install(this)
-        id.guiltyears.playback.smart.AutomixModels.install(this)
+        safeInit("KaraokeDevice.install") { id.guiltyears.playback.karaoke.KaraokeDevice.install(this) }
+        safeInit("AutomixModels.install") { id.guiltyears.playback.smart.AutomixModels.install(this) }
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
-        id.guiltyears.data.sources.addon.AddonAuth.init(this)
+        safeInit("AddonAuth.init") { id.guiltyears.data.sources.addon.AddonAuth.init(this) }
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
-        id.guiltyears.playback.audio.LosslessOutput.init(this)
+        safeInit("LosslessOutput.init") { id.guiltyears.playback.audio.LosslessOutput.init(this) }
         // Listen Together was removed from GuiltyEars: no party is restored or joined.
-        SearchHistory.init(this)
-        LastPlayed.init(this)
-        BoundedContextPersistence.init(this)
-        id.guiltyears.playback.PartyPersonalQueueStash.init(this)
+        safeInit("SearchHistory.init") { SearchHistory.init(this) }
+        safeInit("LastPlayed.init") { LastPlayed.init(this) }
+        safeInit("BoundedContextPersistence.init") { BoundedContextPersistence.init(this) }
+        safeInit("PartyPersonalQueueStash.init") { id.guiltyears.playback.PartyPersonalQueueStash.init(this) }
         // Which tracks the listener has reverted to YouTube's own upload. Read
         // by [Song.toMediaItem], so it has to be open before the restart
         // snapshot below is turned back into queue items.
-        OriginalVersion.init(this)
+        safeInit("OriginalVersion.init") { OriginalVersion.init(this) }
         // What's already saved to Downloads, and the playlist sync that reads
         // it. Both parsed on their own thread: [Downloads.init] decodes three
         // JSON blobs whose size follows the size of someone's download library,
         // and doing that between process start and the first frame is a cost
         // that only grows with use.
-        //
-        // Started here rather than in [backgroundInit] because PlaylistSync
-        // reads a setting as well as the record, so it has to follow
-        // [AppSettings.init] above; joined below, so everything after startup —
-        // including the orphan reclamation, which treats the record as its list
-        // of live files — still sees a fully loaded one.
         val recordInit = thread(name = "startup-records") {
-            runCatching { Downloads.init(this) }
-                .onFailure { android.util.Log.e("GuiltyEars", "startup-records failed", it) }
+            safeInit("Downloads.init") { Downloads.init(this) }
         }
         // The device's own listening record. Opened here rather than in
         // PlaybackService because the Replay page reads it from the UI side and
         // both live in this process — one owner, one directory.
-        ListeningStats.init(this)
+        safeInit("ListeningStats.init") { ListeningStats.init(this) }
         // After AppSettings, whose switch decides whether half of it runs.
-        ArtistFacts.init(this)
+        safeInit("ArtistFacts.init") { ArtistFacts.init(this) }
         // One cache directory can only be opened once per process, and
         // PlaybackService shares this one — so it's opened here, not there.
-        AudioCache.init(this)
+        safeInit("AudioCache.init") { AudioCache.init(this) }
         // The offscreen WebView that mints a Spotify access token from the
         // listener's own session cookie needs a Context, and nothing in the
         // suspend call chain that reaches it (a track's canvas lookup) has
         // one to hand — see SpotifyToken's doc for why.
-        SpotifyToken.init(this)
+        safeInit("SpotifyToken.init") { SpotifyToken.init(this) }
         // A sideloaded update is just a new APK over the old one, so app data —
         // including whatever the old build left in the image cache — survives
         // it untouched. Wipe that on the first launch of a higher versionCode so
         // a format change between builds can't serve stale bytes.
-        //
-        // The song cache is deliberately *not* wiped here any more. It is the
-        // Cached songs folder and what plays offline, and clearing it on every
-        // update is what made the whole folder disappear overnight whenever a
-        // new build was installed. A build that really does change its keys or
-        // its bytes says so through AudioCache's own cache format instead.
-        if (AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)) {
-            SingletonImageLoader.get(this).let { loader ->
-                loader.memoryCache?.clear()
-                loader.diskCache?.clear()
-            }
-        }
-        recordInit.join()
+        val clearImageCache = runCatching { AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE) }
+            .getOrDefault(false)
+        safeInit("recordInit.join") { recordInit.join() }
         // Deliberately still on the main thread: init registers a lifecycle
         // observer, and Android refuses addObserver off it. The join above is
         // what lets it read a record that is already loaded rather than racing
         // the decode.
-        PlaylistSync.init(this)
+        safeInit("PlaylistSync.init") { PlaylistSync.init(this) }
         // Before anything could run a scheduled backup: its worker reads the
         // account and the schedule this loads.
-        id.guiltyears.data.backup.DriveBackup.init(this)
+        safeInit("DriveBackup.init") { id.guiltyears.data.backup.DriveBackup.init(this) }
         // Initialize LastFM with saved settings if available
-        initLastfm()
+        safeInit("initLastfm") { initLastfm() }
         // The public "apps open right now" count; see Presence.
-        id.guiltyears.data.presence.AndroidPresence.install(this)
-        backgroundInit.join()
-        // Offline packages no record points at are reclaimed away from the
-        // startup path: a save interrupted by process death, or a re-download
-        // whose directory moved, leaves the whole package — segments, lyrics
-        // and cover — with nothing that will ever read it. Deliberately after
-        // [Downloads.init] (the record is the reference) and off the joined
-        // thread, because deleting files is not something the first frame should
-        // wait for, and the age guard means nothing in flight can match.
+        safeInit("AndroidPresence.install") { id.guiltyears.data.presence.AndroidPresence.install(this) }
+        safeInit("backgroundInit.join") { backgroundInit.join() }
+        // Deferred off the critical launch path: none of these is needed before
+        // the first frame renders. CanvasCache opens Media3's StandaloneDatabaseProvider
+        // after AudioCache.init has finished so the two never race on exoplayer_internal.db.
         CoroutineScope(Dispatchers.IO).launch {
-            Downloads.reclaimOrphanedPackages(this@GuiltyEarsApplication)
-            Downloads.reclaimOrphanedArtwork(this@GuiltyEarsApplication)
+            safeInit("AndroidStreamHooks.initInnerTubeX") {
+                AndroidStreamHooks.initInnerTubeX(this@GuiltyEarsApplication)
+            }
+            safeInit("CanvasCache.init") {
+                CanvasCache.init(this@GuiltyEarsApplication)
+            }
+            if (clearImageCache) {
+                runCatching {
+                    SingletonImageLoader.get(this@GuiltyEarsApplication).let { loader ->
+                        loader.memoryCache?.clear()
+                        loader.diskCache?.clear()
+                    }
+                }.onFailure {
+                    android.util.Log.e("GuiltyEars", "startup step failed: clearImageCache", it)
+                }
+            }
+            runCatching {
+                Downloads.reclaimOrphanedPackages(this@GuiltyEarsApplication)
+            }.onFailure {
+                android.util.Log.e("GuiltyEars", "startup step failed: reclaimOrphanedPackages", it)
+            }
+            runCatching {
+                Downloads.reclaimOrphanedArtwork(this@GuiltyEarsApplication)
+            }.onFailure {
+                android.util.Log.e("GuiltyEars", "startup step failed: reclaimOrphanedArtwork", it)
+            }
         }
         // Listens queued before the app was killed go out now rather than
         // waiting for the next play to trigger a flush. Off the joined thread:
         // a service that is slow to answer must not delay the first frame.
-        ScrobbleRetry.flushAsync()
+        safeInit("ScrobbleRetry.flushAsync") { ScrobbleRetry.flushAsync() }
     }
 
     /**

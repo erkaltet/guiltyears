@@ -18,6 +18,8 @@ object SignedIn {
 
     fun state(context: Context): MutableStateFlow<Boolean> =
         state ?: synchronized(this) {
-            state ?: MutableStateFlow(AuthStore(context.applicationContext).isSignedIn).also { state = it }
+            state ?: MutableStateFlow(
+                runCatching { AuthStore(context.applicationContext).isSignedIn }.getOrDefault(false),
+            ).also { state = it }
         }
 }

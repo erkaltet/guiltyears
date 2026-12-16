@@ -22,10 +22,9 @@ object CoreBridge {
         loadError = try {
             System.loadLibrary("guiltyears_jni")
             null
-        } catch (e: LinkageError) {
-            e.message ?: "LinkageError"
-        } catch (e: SecurityException) {
-            e.message ?: "SecurityException"
+        } catch (e: Throwable) {
+            android.util.Log.w("GuiltyEars", "Rust core native library unavailable", e)
+            e.message ?: e.javaClass.simpleName
         }
     }
 

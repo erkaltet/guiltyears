@@ -1,5 +1,9 @@
-# The cdylib must carry a SONAME. Without it, the JNI shim's
-# DT_NEEDED records the absolute build-machine path of the .so and
-# loadLibrary fails on device ("Rust core: unavailable").
+# The cdylib must carry a SONAME and 16KB LOAD alignment. Without SONAME,
+# the JNI shim's DT_NEEDED records the absolute build-machine path of the .so
+# and loadLibrary fails on device ("Rust core: unavailable"). Without 16KB
+# alignment, Android 15+ 16KB page-size devices reject dlopen.
 [target.'cfg(target_os = "android")']
-rustflags = ["-C", "link-arg=-Wl,-soname,libguiltyears_core.so"]
+rustflags = [
+    "-C", "link-arg=-Wl,-soname,libguiltyears_core.so",
+    "-C", "link-arg=-Wl,-z,max-page-size=16384",
+]

@@ -18,8 +18,10 @@ import java.nio.ByteBuffer
 
 /** JNI over `exclusive_output.cpp`. Handles are opaque ids, never pointers. */
 internal object ExclusiveNative {
-    init {
-        System.loadLibrary("guiltyears_exclusive")
+    val available: Boolean by lazy {
+        runCatching { System.loadLibrary("guiltyears_exclusive") }
+            .onFailure { android.util.Log.w("GuiltyEarsExclusive", "Exclusive audio native library unavailable", it) }
+            .isSuccess
     }
 
     external fun open(rate: Int, channels: Int, bits: Int, device: Int): Long
@@ -126,6 +128,9 @@ internal class ExclusiveTransport private constructor(
         private const val MAX_RATE_ATTEMPTS = 3
 
         fun open(manager: AudioManager, rate: Int, channels: Int, sourceBits: Int, convert: Boolean): ExclusiveTransport {
+            if (!ExclusiveNative.available) {
+                throw BitPerfectTransportException("exclusive_unavailable")
+            }
             val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             val wired = outputs.firstOrNull {
                 it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET
@@ -144,7 +149,7 @@ internal class ExclusiveTransport private constructor(
                         break@search
                     } catch (error: IllegalStateException) {
                         failure = error
-                    } catch (error: UnsatisfiedLinkError) {
+                    } catch (error: LinkageError) {
                         throw BitPerfectTransportException("exclusive_unavailable", error)
                     }
                 }

@@ -23,23 +23,38 @@ class AuthStore(context: Context) {
     private val prefs: SharedPreferences =
         EncryptedPrefs.open(context, "guiltyears_auth", "guiltyears_auth_plain")
 
+    private fun safeGetString(key: String): String? =
+        runCatching { prefs.getString(key, null) }
+            .onFailure { android.util.Log.w("GuiltyEars", "AuthStore read failed for $key", it) }
+            .getOrNull()
+
+    private fun safeGetLong(key: String): Long =
+        runCatching { prefs.getLong(key, 0L) }
+            .onFailure { android.util.Log.w("GuiltyEars", "AuthStore read failed for $key", it) }
+            .getOrDefault(0L)
+
+    private fun safeContains(key: String): Boolean =
+        runCatching { prefs.contains(key) }.getOrDefault(false)
+
     private val transitionJournal = AccountTransitionJournal(
         fromKey = KEY_PENDING_TRANSITION_FROM,
         toKey = KEY_PENDING_TRANSITION_TO,
         startedKey = KEY_TRANSITION_STARTED_AT,
-        readString = { prefs.getString(it, null) },
+        readString = ::safeGetString,
         writeString = { key, value ->
-            prefs.edit().apply {
-                if (value == null) remove(key) else putString(key, value)
-            }.apply()
+            runCatching {
+                prefs.edit().apply {
+                    if (value == null) remove(key) else putString(key, value)
+                }.apply()
+            }
         },
-        readLong = { prefs.getLong(it, 0L) },
-        writeLong = { key, value -> prefs.edit().putLong(key, value).apply() },
+        readLong = ::safeGetLong,
+        writeLong = { key, value -> runCatching { prefs.edit().putLong(key, value).apply() } },
     )
 
     var cookie: String?
-        get() = prefs.getString(KEY_COOKIE, null)
-        set(value) = prefs.edit().putString(KEY_COOKIE, value).apply()
+        get() = safeGetString(KEY_COOKIE)
+        set(value) { runCatching { prefs.edit().putString(KEY_COOKIE, value).apply() } }
 
     /**
      * The durable account registry. Credentials remain in this encrypted store;
@@ -48,7 +63,7 @@ class AuthStore(context: Context) {
      */
     var sessions: List<GoogleAccountSession>
         get() {
-            val saved = sessionsFromJson(prefs.getString(KEY_SESSIONS, null))
+            val saved = runCatching { sessionsFromJson(safeGetString(KEY_SESSIONS)) }.getOrDefault(emptyList())
             if (saved.isNotEmpty()) return saved
             val legacy = cookie ?: return emptyList()
             val profile = YouTubeProfile(
@@ -67,12 +82,12 @@ class AuthStore(context: Context) {
         set(value) = replaceSessions(value)
 
     var activeAccountId: String?
-        get() = prefs.getString(KEY_ACTIVE_ACCOUNT, null)
-        set(value) = prefs.edit().putString(KEY_ACTIVE_ACCOUNT, value).apply()
+        get() = safeGetString(KEY_ACTIVE_ACCOUNT)
+        set(value) { runCatching { prefs.edit().putString(KEY_ACTIVE_ACCOUNT, value).apply() } }
 
     var activeProfileId: String?
-        get() = prefs.getString(KEY_ACTIVE_PROFILE, null)
-        set(value) = prefs.edit().putString(KEY_ACTIVE_PROFILE, value).apply()
+        get() = safeGetString(KEY_ACTIVE_PROFILE)
+        set(value) { runCatching { prefs.edit().putString(KEY_ACTIVE_PROFILE, value).apply() } }
 
     val activeSession: GoogleAccountSession?
         get() = sessions.firstOrNull { it.accountId == activeAccountId }
@@ -114,8 +129,8 @@ class AuthStore(context: Context) {
 
     /** The Discord account's bearer token. See DiscordRPC for why a user token. */
     var discordToken: String?
-        get() = prefs.getString(KEY_DISCORD_TOKEN, null)
-        set(value) = prefs.edit().putString(KEY_DISCORD_TOKEN, value).apply()
+        get() = safeGetString(KEY_DISCORD_TOKEN)
+        set(value) { runCatching { prefs.edit().putString(KEY_DISCORD_TOKEN, value).apply() } }
 
     /**
      * A credential that belongs to a setting: a scrobbler session key, the
@@ -124,15 +139,17 @@ class AuthStore(context: Context) {
      * Android's Auto Backup, and this one never does. Prefixed so a settings
      * key can never collide with one of this store's own.
      */
-    fun settingSecret(key: String): String? = prefs.getString(SETTING_PREFIX + key, null)
+    fun settingSecret(key: String): String? = safeGetString(SETTING_PREFIX + key)
 
     fun setSettingSecret(key: String, value: String?) {
-        prefs.edit().apply {
-            if (value.isNullOrEmpty()) remove(SETTING_PREFIX + key) else putString(SETTING_PREFIX + key, value)
-        }.apply()
+        runCatching {
+            prefs.edit().apply {
+                if (value.isNullOrEmpty()) remove(SETTING_PREFIX + key) else putString(SETTING_PREFIX + key, value)
+            }.apply()
+        }
     }
 
-    fun hasSettingSecret(key: String): Boolean = prefs.contains(SETTING_PREFIX + key)
+    fun hasSettingSecret(key: String): Boolean = safeContains(SETTING_PREFIX + key)
 
     /**
      * The WebDAV server password. Encrypted like every other credential here:
@@ -140,8 +157,8 @@ class AuthStore(context: Context) {
      * never this.
      */
     var webdavPassword: String?
-        get() = prefs.getString(KEY_WEBDAV_PASSWORD, null)
-        set(value) = prefs.edit().putString(KEY_WEBDAV_PASSWORD, value).apply()
+        get() = safeGetString(KEY_WEBDAV_PASSWORD)
+        set(value) { runCatching { prefs.edit().putString(KEY_WEBDAV_PASSWORD, value).apply() } }
 
     /**
      * The SMB share password. Encrypted like every other credential here:
@@ -149,8 +166,8 @@ class AuthStore(context: Context) {
      * this.
      */
     var smbPassword: String?
-        get() = prefs.getString(KEY_SMB_PASSWORD, null)
-        set(value) = prefs.edit().putString(KEY_SMB_PASSWORD, value).apply()
+        get() = safeGetString(KEY_SMB_PASSWORD)
+        set(value) { runCatching { prefs.edit().putString(KEY_SMB_PASSWORD, value).apply() } }
 
     /**
      * The channel the listener chose to act as, if they chose one.
@@ -164,14 +181,14 @@ class AuthStore(context: Context) {
      * not an absent one — it is the account's own channel, deliberately chosen
      * over a brand channel the web player would otherwise default to.
      */
-    val channelPageId: String? get() = prefs.getString(KEY_CHANNEL_PAGE_ID, null)
-    val channelDataSyncId: String? get() = prefs.getString(KEY_CHANNEL_DATASYNC_ID, null)
+    val channelPageId: String? get() = safeGetString(KEY_CHANNEL_PAGE_ID)
+    val channelDataSyncId: String? get() = safeGetString(KEY_CHANNEL_DATASYNC_ID)
 
     /** The chosen channel's display name, for the settings row. */
-    val channelName: String? get() = prefs.getString(KEY_CHANNEL_NAME, null)
+    val channelName: String? get() = safeGetString(KEY_CHANNEL_NAME)
 
     /** Which Google account in the jar it belongs to; null means "as the shell says". */
-    val channelAuthUser: String? get() = prefs.getString(KEY_CHANNEL_AUTH_USER, null)
+    val channelAuthUser: String? get() = safeGetString(KEY_CHANNEL_AUTH_USER)
 
     fun selectChannel(
         pageId: String?,

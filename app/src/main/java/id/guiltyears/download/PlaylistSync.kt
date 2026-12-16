@@ -164,7 +164,9 @@ object PlaylistSync {
             .setInputData(workDataOf(KEY_APPROVED to approved))
             .build()
         val policy = if (approved) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
-        WorkManager.getInstance(context).enqueueUniqueWork(ONE_OFF_WORK, policy, request)
+        runCatching {
+            WorkManager.getInstance(context).enqueueUniqueWork(ONE_OFF_WORK, policy, request)
+        }.onFailure { Log.w(TAG, "could not enqueue playlist sync: ${it.message}") }
     }
 
     /**
@@ -178,14 +180,18 @@ object PlaylistSync {
             .setInitialDelay(LIKED_SETTLE_SECONDS, TimeUnit.SECONDS)
             .setInputData(workDataOf(KEY_LIKED_ONLY to true))
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(LIKED_WORK, ExistingWorkPolicy.REPLACE, request)
+        runCatching {
+            WorkManager.getInstance(context).enqueueUniqueWork(LIKED_WORK, ExistingWorkPolicy.REPLACE, request)
+        }.onFailure { Log.w(TAG, "could not enqueue liked sync: ${it.message}") }
     }
 
     internal fun cancel(context: Context) {
-        val work = WorkManager.getInstance(context)
-        work.cancelUniqueWork(PERIODIC_WORK)
-        work.cancelUniqueWork(ONE_OFF_WORK)
-        work.cancelUniqueWork(LIKED_WORK)
+        runCatching {
+            val work = WorkManager.getInstance(context)
+            work.cancelUniqueWork(PERIODIC_WORK)
+            work.cancelUniqueWork(ONE_OFF_WORK)
+            work.cancelUniqueWork(LIKED_WORK)
+        }.onFailure { Log.w(TAG, "could not cancel playlist sync: ${it.message}") }
     }
 
     private fun schedule(context: Context, wifiOnly: Boolean, replace: Boolean) {
@@ -195,11 +201,13 @@ object PlaylistSync {
             FLEX_HOURS,
             TimeUnit.HOURS,
         ).setConstraints(constraints(wifiOnly)).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            PERIODIC_WORK,
-            if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
-            request,
-        )
+        runCatching {
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                PERIODIC_WORK,
+                if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
+                request,
+            )
+        }.onFailure { Log.w(TAG, "could not schedule playlist sync: ${it.message}") }
     }
 
     private fun constraints(wifiOnly: Boolean): Constraints = Constraints.Builder()

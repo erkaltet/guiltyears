@@ -1706,9 +1706,11 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
 
-        if (_root_ide_package_.id.guiltyears.data.innertube.Innertube.cookie == null) {
-            _root_ide_package_.id.guiltyears.data.innertube.Innertube.cookie = _root_ide_package_.id.guiltyears.auth.AuthStore(this).cookie
-        }
+        runCatching {
+            if (_root_ide_package_.id.guiltyears.data.innertube.Innertube.cookie == null) {
+                _root_ide_package_.id.guiltyears.data.innertube.Innertube.cookie = _root_ide_package_.id.guiltyears.auth.AuthStore(this).cookie
+            }
+        }.onFailure { android.util.Log.w("GuiltyEars", "PlaybackService cookie seed failed", it) }
 
         // First, because everything below assumes it is standing up fresh and
         // one of the two ways this service starts does not give it that.
@@ -1805,7 +1807,8 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
 
-        bluetoothTracker.start()
+        runCatching { bluetoothTracker.start() }
+            .onFailure { android.util.Log.w("GuiltyEars", "bluetoothTracker.start failed", it) }
         scope.launch {
             // A codec change (LDAC 24-bit ↔ SBC) can flip float output on or off,
             // which needs a sink rebuild, not just a route refresh. Any other real
@@ -2223,11 +2226,13 @@ class PlaybackService : MediaLibraryService() {
         // to be audible. Without it a crossfade would audibly change EQ halfway
         // through, and again at every handoff.
         sparePlayer.audioSessionId = exoPlayer.audioSessionId
-        audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            ?.filter(::isBluetoothAudioOutput)
-            ?.mapTo(connectedBluetoothSinks) { it.id }
-        audioManager?.registerAudioDeviceCallback(outputDeviceCallback, null)
-        applyOutputRoute()
+        runCatching {
+            audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                ?.filter(::isBluetoothAudioOutput)
+                ?.mapTo(connectedBluetoothSinks) { it.id }
+            audioManager?.registerAudioDeviceCallback(outputDeviceCallback, null)
+            applyOutputRoute()
+        }.onFailure { android.util.Log.w("GuiltyEars", "output route init failed", it) }
 
         AppSettings.audioSessionId.value = exoPlayer.audioSessionId
         applySettings(exoPlayer)
@@ -2236,25 +2241,30 @@ class PlaybackService : MediaLibraryService() {
         observeScrobbling()
         observeDiscord()
         watchSleepTimer()
-        val restored = if (PartyPersonalQueueStash.hasStash()) {
-            val stashed = PartyPersonalQueueStash.load()
-            PartyPersonalQueueStash.clear()
-            if (stashed != null && stashed.songs.isNotEmpty()) {
-                persistedQueueStart = 0
-                exoPlayer.setMediaItems(stashed.songs.map { it.toMediaItem() }, stashed.index, stashed.positionMs)
-                true
+        val restored = runCatching {
+            if (PartyPersonalQueueStash.hasStash()) {
+                val stashed = PartyPersonalQueueStash.load()
+                PartyPersonalQueueStash.clear()
+                if (stashed != null && stashed.songs.isNotEmpty()) {
+                    persistedQueueStart = 0
+                    exoPlayer.setMediaItems(stashed.songs.map { it.toMediaItem() }, stashed.index, stashed.positionMs)
+                    true
+                } else {
+                    restoreLastQueue(exoPlayer)
+                }
             } else {
-                restoreLastQueue(exoPlayer)
+                restoreBoundedQueueOrLast(exoPlayer)
             }
-        } else {
-            restoreBoundedQueueOrLast(exoPlayer)
-        }
-        if (restored) {
-            publishWidgetState()
-        } else {
-            MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
-            MediaWidget.refresh(this)
-        }
+        }.onFailure { android.util.Log.w("GuiltyEars", "queue restore failed", it) }
+            .getOrDefault(false)
+        runCatching {
+            if (restored) {
+                publishWidgetState()
+            } else {
+                MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
+                MediaWidget.refresh(this)
+            }
+        }.onFailure { android.util.Log.w("GuiltyEars", "widget state init failed", it) }
         // History pings fire once a track is actually audible — both when
         // playback starts and when the queue moves on while already playing.
         lastRepeatMode = exoPlayer.repeatMode
@@ -2280,13 +2290,15 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
         // In a car or not, from the platform: see inCar.
-        androidx.core.content.ContextCompat.registerReceiver(
-            this,
-            carConnectionReceiver,
-            android.content.IntentFilter(CAR_CONNECTION_UPDATED),
-            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
-        )
-        refreshCarConnection()
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                carConnectionReceiver,
+                android.content.IntentFilter(CAR_CONNECTION_UPDATED),
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+            )
+            refreshCarConnection()
+        }.onFailure { android.util.Log.w("GuiltyEars", "car connection monitor failed", it) }
         scope.launch {
             ListenTogether.state
                 .map { s ->
@@ -2353,8 +2365,10 @@ class PlaybackService : MediaLibraryService() {
 
         // Last, so a receiver that outlived the app is adopted by a service
         // whose queue is already restored.
-        CastController.ensureStarted(this)
-        CastController.attach(castPlayback)
+        runCatching {
+            CastController.ensureStarted(this)
+            CastController.attach(castPlayback)
+        }.onFailure { android.util.Log.w("GuiltyEars", "CastController startup failed", it) }
     }
 
     /**
@@ -12244,7 +12258,8 @@ private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRen
             eventListener,
             out,
         )
-        out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+        runCatching { out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink)) }
+            .onFailure { android.util.Log.w("GuiltyEars", "FfmpegAudioRenderer unavailable", it) }
     }
 }
 
@@ -12275,7 +12290,11 @@ private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
  * native library then loads on the playback thread, as it did before, rather
  * than on the main thread while a player is built.
  */
-private val ffmpegDecodesAlac by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC) }
+private val ffmpegDecodesAlac by lazy {
+    runCatching { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC) }
+        .onFailure { android.util.Log.w("GuiltyEars", "FfmpegLibrary ALAC check failed", it) }
+        .getOrDefault(false)
+}
 
 /**
  * Every lyric setting the service's lyrics depend on, emitting once per real

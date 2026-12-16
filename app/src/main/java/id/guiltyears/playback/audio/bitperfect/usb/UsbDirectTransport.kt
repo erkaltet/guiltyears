@@ -19,8 +19,10 @@ import java.nio.ByteBuffer
 
 /** JNI over `usb_transport.cpp`. Handles are opaque ids, never pointers. */
 internal object UsbDirectNative {
-    init {
-        System.loadLibrary("guiltyears_usb")
+    val available: Boolean by lazy {
+        runCatching { System.loadLibrary("guiltyears_usb") }
+            .onFailure { android.util.Log.w("GuiltyEarsUsb", "USB native library unavailable", it) }
+            .isSuccess
     }
 
     /** [candidates] holds [CANDIDATE_INTS] values per candidate, in preference order. */
@@ -170,10 +172,15 @@ internal class UsbDirectTransport private constructor(
                 val raw = connection.rawDescriptors ?: throw BitPerfectTransportException("no_descriptors")
                 val plans = plans(raw, rate, channels, sourceBits, convert)
                 if (plans.isEmpty()) throw BitPerfectTransportException("format")
+                if (!UsbDirectNative.available) {
+                    throw BitPerfectTransportException("usb_unavailable")
+                }
                 handle = try {
                     UsbDirectNative.open(connection.fileDescriptor, UsbDirectNative.encode(plans))
                 } catch (error: IllegalStateException) {
                     throw BitPerfectTransportException("unsupported", error)
+                } catch (error: LinkageError) {
+                    throw BitPerfectTransportException("usb_unavailable", error)
                 }
                 val plan = plans[UsbDirectNative.chosen(handle)]
                 val opened = handle

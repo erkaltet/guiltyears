@@ -49,13 +49,14 @@ internal object EncryptedPrefs {
             create(context, name)
         } catch (e: Throwable) {
             val staleKeyset = isUnverifiable(e) &&
-                context.getSharedPreferences(name, Context.MODE_PRIVATE).contains(KEYSET_ENTRY)
+                runCatching { context.getSharedPreferences(name, Context.MODE_PRIVATE).contains(KEYSET_ENTRY) }
+                    .getOrDefault(false)
             if (!staleKeyset) {
                 Log.w(TAG, "EncryptedSharedPreferences unavailable for $name, falling back: ${describe(e)}")
                 return context.getSharedPreferences(plainName, Context.MODE_PRIVATE)
             }
             Log.w(TAG, "$name's keyset no longer matches this device's Keystore (${describe(e)}); recreating it")
-            context.deleteSharedPreferences(name)
+            runCatching { context.deleteSharedPreferences(name) }
             try {
                 create(context, name)
             } catch (retry: Throwable) {
@@ -63,7 +64,8 @@ internal object EncryptedPrefs {
                 return context.getSharedPreferences(plainName, Context.MODE_PRIVATE)
             }
         }
-        moveIn(context, plainName, encrypted, name)
+        runCatching { moveIn(context, plainName, encrypted, name) }
+            .onFailure { Log.w(TAG, "failed moving $plainName into $name: ${describe(it)}") }
         return encrypted
     }
 

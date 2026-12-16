@@ -453,9 +453,11 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time GuiltyEarsApp first reads it.
-        PlayerDeepLink.consume(intent)
+        runCatching { PlayerDeepLink.consume(intent) }
+            .onFailure { android.util.Log.w("GuiltyEars", "PlayerDeepLink.consume failed", it) }
         // Likewise for a link tapped or shared from another app — see [MusicLink].
-        MusicLink.consume(intent)
+        runCatching { MusicLink.consume(intent) }
+            .onFailure { android.util.Log.w("GuiltyEars", "MusicLink.consume failed", it) }
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -550,18 +552,20 @@ class MainActivity : AppCompatActivity() {
      * hardware limits, which is why Settings describes this as a preference.
      */
     private fun applyPerformanceMode(enabled: Boolean, refreshRate: Int, composeView: View) {
-        val supportedRefreshRate = composeView.display.resolvePerformanceRefreshRate(refreshRate)
-        window.attributes = window.attributes.apply {
-            preferredRefreshRate = if (enabled) supportedRefreshRate.toFloat() else 0f
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            window.setFrameRatePowerSavingsBalanced(!enabled)
-            composeView.requestedFrameRate = if (enabled) {
-                supportedRefreshRate.toFloat()
-            } else {
-                View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+        runCatching {
+            val supportedRefreshRate = composeView.display.resolvePerformanceRefreshRate(refreshRate)
+            window.attributes = window.attributes.apply {
+                preferredRefreshRate = if (enabled) supportedRefreshRate.toFloat() else 0f
             }
-        }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                window.setFrameRatePowerSavingsBalanced(!enabled)
+                composeView.requestedFrameRate = if (enabled) {
+                    supportedRefreshRate.toFloat()
+                } else {
+                    View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+                }
+            }
+        }.onFailure { android.util.Log.w("GuiltyEars", "applyPerformanceMode failed", it) }
     }
 
     /**
@@ -574,8 +578,10 @@ class MainActivity : AppCompatActivity() {
         // Replaces what getIntent() returns, so the extra this consumes is the
         // one that just arrived and not the one the task was started with.
         setIntent(intent)
-        PlayerDeepLink.consume(intent)
-        MusicLink.consume(intent)
+        runCatching { PlayerDeepLink.consume(intent) }
+            .onFailure { android.util.Log.w("GuiltyEars", "PlayerDeepLink.consume failed", it) }
+        runCatching { MusicLink.consume(intent) }
+            .onFailure { android.util.Log.w("GuiltyEars", "MusicLink.consume failed", it) }
     }
 }
 

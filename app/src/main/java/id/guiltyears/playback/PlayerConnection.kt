@@ -117,13 +117,19 @@ fun rememberMediaController(): MediaController? {
     val listener = remember(context) { QueueSnapshotRefreshListener() }
 
     DisposableEffect(context) {
-        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val future = MediaController.Builder(context, token)
-            .setListener(listener)
-            .buildAsync()
-        future.addListener(
+        val future = runCatching {
+            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            MediaController.Builder(context, token)
+                .setListener(listener)
+                .buildAsync()
+        }.onFailure {
+            android.util.Log.e("GuiltyEars", "MediaController.buildAsync failed", it)
+        }.getOrNull()
+        future?.addListener(
             {
-                val connected = runCatching { future.get() }.getOrNull()
+                val connected = runCatching { future.get() }
+                    .onFailure { android.util.Log.w("GuiltyEars", "MediaController connection failed", it) }
+                    .getOrNull()
                 if (connected != null) {
                     listener.lastQueueRefreshRevision = connected.sessionExtras
                         .getLong(EXTRA_QUEUE_REFRESH_REVISION, Long.MIN_VALUE)
@@ -134,7 +140,9 @@ fun rememberMediaController(): MediaController? {
             ContextCompat.getMainExecutor(context),
         )
         onDispose {
-            MediaController.releaseFuture(future)
+            if (future != null) {
+                runCatching { MediaController.releaseFuture(future) }
+            }
             controller = null
         }
     }

@@ -10,7 +10,7 @@
         android:strokeColor="#E91E8C"
         android:strokeWidth="13"
         android:strokeLineCap="round"
-        android:fillColor="@android:color/transparent" />
+        android:fillColor="#00000000" />
     <path
         android:pathData="M52,62 Q66,44 62,22 Q54,42 44,56 Z"
         android:fillColor="#E91E8C" />
@@ -28,7 +28,7 @@
         android:strokeColor="#E91E8C"
         android:strokeWidth="11"
         android:strokeLineCap="round"
-        android:fillColor="@android:color/transparent" />
+        android:fillColor="#00000000" />
     <path
         android:pathData="M24,190 L52,196 L40,222 L38,206 Z"
         android:fillColor="#E91E8C" />

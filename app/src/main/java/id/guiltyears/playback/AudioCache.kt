@@ -224,12 +224,18 @@ object AudioCache {
      * dropping the spans that named them.
      */
     fun init(context: Context) {
+        if (::cache.isInitialized) return
         appContext = context.applicationContext
         evictor.maxBytes = AppSettings.audioCacheLimitBytes.value
         val dir = File(context.noBackupFilesDir, CACHE_DIR_NAME)
-        val databaseProvider = StandaloneDatabaseProvider(context)
-        migrateFromCacheDir(File(context.cacheDir, LEGACY_CACHE_DIR_NAME), dir, databaseProvider)
-        cache = SimpleCache(dir, evictor, databaseProvider)
+        val opened = runCatching {
+            val databaseProvider = StandaloneDatabaseProvider(context)
+            runCatching { migrateFromCacheDir(File(context.cacheDir, LEGACY_CACHE_DIR_NAME), dir, databaseProvider) }
+            SimpleCache(dir, evictor, databaseProvider)
+        }.onFailure {
+            android.util.Log.e(TAG, "AudioCache.init failed; playback will stream uncached", it)
+        }.getOrNull() ?: return
+        cache = opened
         // Builds before album/explicit/video-aware and credit-aware matching
         // may have cached a completely different recording under a YouTube
         // track's `#alt` key.
@@ -304,7 +310,9 @@ object AudioCache {
         analysisHeadWant.clear()
         renditionKeys.clear()
         scope.launch {
-            cache.keys.toList().forEach { runCatching { cache.removeResource(it) } }
+            if (::cache.isInitialized) {
+                cache.keys.toList().forEach { runCatching { cache.removeResource(it) } }
+            }
             _contentsChanged.value++
             withContext(Dispatchers.Main) { onComplete() }
         }
@@ -337,6 +345,7 @@ object AudioCache {
      *   playing offline used to delete the very songs it was playing.
      */
     fun discard(uri: Uri, keepComplete: Boolean = false) {
+        if (!::cache.isInitialized) return
         val exact = keyFactory.buildCacheKey(DataSpec(uri))
         val about = mediaIdIn(uri)
         val family = uri.getQueryParameter("v")?.let { videoId ->
@@ -371,6 +380,7 @@ object AudioCache {
      * Runs on the caller's thread; call it off the main one.
      */
     fun discardRendition(uri: Uri) {
+        if (!::cache.isInitialized) return
         val key = keyFactory.buildCacheKey(DataSpec(uri))
         runCatching { cache.removeResource(key) }
             .onSuccess { TrackLog.d(TAG, "discarded unused rendition $key", about = mediaIdIn(uri)) }
@@ -581,7 +591,7 @@ object AudioCache {
     }
 
     /** Whether every byte of the entry [key] is on disk. */
-    private fun isComplete(key: String): Boolean = runCatching {
+    private fun isComplete(key: String): Boolean = ::cache.isInitialized && runCatching {
         val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
         length > 0 && cache.isCached(key, 0, length)
     }.getOrDefault(false)
@@ -1185,35 +1195,42 @@ object AudioCache {
      * through, and anything already there is served without a request.
      * Local file and content URIs bypass disk caching to prevent redundant writes.
      */
-    fun playbackFactory(upstream: DataSource.Factory): DataSource.Factory = DataSource.Factory {
-        val cacheDs = cacheFactory(upstream).createDataSource()
-        val upstreamDs = upstream.createDataSource()
-        object : DataSource {
-            private var activeDs: DataSource = cacheDs
+    fun playbackFactory(upstream: DataSource.Factory): DataSource.Factory {
+        if (!::cache.isInitialized) return upstream
+        return DataSource.Factory {
+            if (!::cache.isInitialized) {
+                upstream.createDataSource()
+            } else {
+                val cacheDs = cacheFactory(upstream).createDataSource()
+                val upstreamDs = upstream.createDataSource()
+                object : DataSource {
+                    private var activeDs: DataSource = cacheDs
 
-            override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
-                cacheDs.addTransferListener(transferListener)
-                upstreamDs.addTransferListener(transferListener)
-            }
+                    override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
+                        cacheDs.addTransferListener(transferListener)
+                        upstreamDs.addTransferListener(transferListener)
+                    }
 
-            override fun open(dataSpec: DataSpec): Long {
-                val scheme = dataSpec.uri.scheme
-                activeDs = if (scheme == "file" || scheme == "content") {
-                    upstreamDs
-                } else {
-                    settleDirectEntry(dataSpec.uri)
-                    cacheDs
+                    override fun open(dataSpec: DataSpec): Long {
+                        val scheme = dataSpec.uri.scheme
+                        activeDs = if (scheme == "file" || scheme == "content") {
+                            upstreamDs
+                        } else {
+                            settleDirectEntry(dataSpec.uri)
+                            cacheDs
+                        }
+                        return activeDs.open(dataSpec)
+                    }
+
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+                        activeDs.read(buffer, offset, length)
+
+                    override fun getUri(): Uri? = activeDs.uri
+
+                    override fun close() {
+                        activeDs.close()
+                    }
                 }
-                return activeDs.open(dataSpec)
-            }
-
-            override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-                activeDs.read(buffer, offset, length)
-
-            override fun getUri(): Uri? = activeDs.uri
-
-            override fun close() {
-                activeDs.close()
             }
         }
     }

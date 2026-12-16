@@ -1096,14 +1096,20 @@ object AppSettings {
     fun init(context: Context, authStore: AuthStore) {
         prefs = context.getSharedPreferences("guiltyears_settings", Context.MODE_PRIVATE)
         this.authStore = authStore
-        moveSecretsOutOfSettings()
-        id.guiltyears.data.spotify.LocalPlaylistStore.init(context)
-        id.guiltyears.data.OfflinePlaylists.init(
-            context,
-            likedTitle = context.getString(id.guiltyears.R.string.auto_liked),
-        )
-        readAll()
-        watchConnection(context)
+        runCatching { moveSecretsOutOfSettings() }
+            .onFailure { android.util.Log.w("GuiltyEars", "AppSettings.moveSecretsOutOfSettings failed", it) }
+        runCatching { id.guiltyears.data.spotify.LocalPlaylistStore.init(context) }
+            .onFailure { android.util.Log.w("GuiltyEars", "LocalPlaylistStore.init failed", it) }
+        runCatching {
+            id.guiltyears.data.OfflinePlaylists.init(
+                context,
+                likedTitle = context.getString(id.guiltyears.R.string.auto_liked),
+            )
+        }.onFailure { android.util.Log.w("GuiltyEars", "OfflinePlaylists.init failed", it) }
+        runCatching { readAll() }
+            .onFailure { android.util.Log.e("GuiltyEars", "AppSettings.readAll failed", it) }
+        runCatching { watchConnection(context) }
+            .onFailure { android.util.Log.w("GuiltyEars", "AppSettings.watchConnection failed", it) }
     }
 
     /**
@@ -1431,6 +1437,7 @@ object AppSettings {
      * an update should invalidate.
      */
     fun consumeVersionUpdate(currentVersionCode: Int): Boolean {
+        if (!this::prefs.isInitialized) return false
         val last = prefs.getInt(KEY_LAST_VERSION_CODE, currentVersionCode)
         if (last != currentVersionCode) {
             prefs.edit().putInt(KEY_LAST_VERSION_CODE, currentVersionCode).apply()

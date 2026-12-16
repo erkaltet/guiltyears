@@ -179,8 +179,16 @@ fun CrashLogDialog() {
                 Spacer(Modifier.height(4.dp))
                 Row {
                     TextButton(onClick = {
-                        clipboard.setText(AnnotatedString(text))
-                        Toast.makeText(context, "Log tersalin", Toast.LENGTH_SHORT).show()
+                        val copied = runCatching {
+                            clipboard.setText(AnnotatedString(text))
+                        }.isSuccess
+                        runCatching {
+                            Toast.makeText(
+                                context,
+                                if (copied) "Log tersalin" else "Gagal menyalin log",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                     }) { Text("Salin") }
                     TextButton(onClick = {
                         CrashLog.delete(context)
@@ -203,11 +211,13 @@ fun CrashLogDialog() {
                     CrashLog.markSent(context)
                     log = null
                 } else {
-                    Toast.makeText(
-                        context,
-                        "Tidak bisa membuka menu kirim, coba Salin saja",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    runCatching {
+                        Toast.makeText(
+                            context,
+                            "Tidak bisa membuka menu kirim, coba Salin saja",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
                 }
             }) { Text("Kirim log") }
         },

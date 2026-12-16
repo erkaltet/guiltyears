@@ -87,6 +87,10 @@
 -dontwarn jdk.dynalink.**
 -dontwarn org.ietf.jgss.**
 
+# ---- Cast framework -----------------------------------------------------------
+# Manifest meta-data names CastOptionsProvider reflectively.
+-keep class id.guiltyears.playback.cast.CastOptionsProvider { *; }
+
 # ---- "GuiltyEars for Wear OS": the ADB client that installs the watch app ----
 # libadb-android drives the pairing and transport through Conscrypt and SPAKE2,
 # both of which reach their native halves by name.

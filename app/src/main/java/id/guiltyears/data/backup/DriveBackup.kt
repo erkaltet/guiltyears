@@ -167,7 +167,8 @@ object DriveBackup {
                     if (ready && frequency != BackupFrequency.OFF) {
                         schedule(app, frequency, cellular, replace = !firstLook)
                     } else if (!firstLook) {
-                        WorkManager.getInstance(app).cancelUniqueWork(PERIODIC_WORK)
+                        runCatching { WorkManager.getInstance(app).cancelUniqueWork(PERIODIC_WORK) }
+                            .onFailure { android.util.Log.w("GuiltyEars", "could not cancel backup schedule", it) }
                     }
                     firstLook = false
                 }
@@ -181,7 +182,9 @@ object DriveBackup {
                     .setConstraints(constraints(s.overCellular))
                     .setInputData(workDataOf(KEY_PUSH to false))
                     .build()
-                WorkManager.getInstance(app).enqueueUniqueWork(CATCH_UP_WORK, ExistingWorkPolicy.KEEP, request)
+                runCatching {
+                    WorkManager.getInstance(app).enqueueUniqueWork(CATCH_UP_WORK, ExistingWorkPolicy.KEEP, request)
+                }.onFailure { android.util.Log.w("GuiltyEars", "could not enqueue catch-up backup", it) }
             }
         })
     }
@@ -503,11 +506,13 @@ object DriveBackup {
             .setConstraints(constraints(cellular))
             .setInputData(workDataOf(KEY_PUSH to true))
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            PERIODIC_WORK,
-            if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
-            request,
-        )
+        runCatching {
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                PERIODIC_WORK,
+                if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
+                request,
+            )
+        }.onFailure { android.util.Log.w("GuiltyEars", "could not schedule periodic backup", it) }
     }
 
     private fun read(): Settings = Settings(

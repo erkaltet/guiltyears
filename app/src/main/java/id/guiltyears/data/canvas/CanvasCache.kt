@@ -40,15 +40,19 @@ object CanvasCache {
      */
     private const val CACHE_LIMIT_BYTES = 150L * 1024 * 1024
 
-    private lateinit var cache: SimpleCache
+    @Volatile
+    private var cache: SimpleCache? = null
 
     /** Opened once per process, alongside [id.guiltyears.playback.AudioCache.init]. */
     fun init(context: Context) {
-        cache = SimpleCache(
-            File(context.cacheDir, "canvas"),
-            LeastRecentlyUsedCacheEvictor(CACHE_LIMIT_BYTES),
-            StandaloneDatabaseProvider(context),
-        )
+        if (cache != null) return
+        runCatching {
+            cache = SimpleCache(
+                File(context.cacheDir, "canvas"),
+                LeastRecentlyUsedCacheEvictor(CACHE_LIMIT_BYTES),
+                StandaloneDatabaseProvider(context),
+            )
+        }.onFailure { android.util.Log.e("GuiltyEars", "CanvasCache.init failed; streaming uncached", it) }
     }
 
     /**
@@ -58,9 +62,11 @@ object CanvasCache {
      * plain streaming rather than surfacing as a playback error, the same
      * choice [id.guiltyears.playback.AudioCache] makes for audio.
      */
-    fun dataSourceFactory(upstream: DataSource.Factory): DataSource.Factory =
-        CacheDataSource.Factory()
-            .setCache(cache)
+    fun dataSourceFactory(upstream: DataSource.Factory): DataSource.Factory {
+        val activeCache = cache ?: return upstream
+        return CacheDataSource.Factory()
+            .setCache(activeCache)
             .setUpstreamDataSourceFactory(upstream)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
 }
