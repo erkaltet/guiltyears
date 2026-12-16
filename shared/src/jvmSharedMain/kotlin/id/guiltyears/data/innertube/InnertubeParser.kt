@@ -204,8 +204,16 @@ object InnertubeParser {
         // in the subtitle, or "video" right in the title, e.g. "Daily Top
         // Music Videos" — would have every row dropped by
         // parseResponsiveListItem anyway, so skip the dead-end card rather
-        // than link to an empty page.
-        if (VIDEO_WORD.containsMatchIn(title) || VIDEO_WORD.containsMatchIn(subtitle)) return null
+        // than link to an empty page. A real playlist is exempt, exactly as
+        // in parseTwoRowItem: one made on YouTube rather than YouTube Music
+        // is billed "Playlist • 9 videos", not "9 songs", and dropping it
+        // here is how an account's own playlists vanished from the Library
+        // list view while Liked Music stayed.
+        val isPlaylist = browseId.startsWith("VL") || browseId.startsWith("PL") ||
+            "PLAYLIST" in pageType
+        if (!isPlaylist &&
+            (VIDEO_WORD.containsMatchIn(title) || VIDEO_WORD.containsMatchIn(subtitle))
+        ) return null
 
         return BrowseItem(
             browseId = browseId,
@@ -1013,7 +1021,13 @@ object InnertubeParser {
         val title = renderer.o("title").runs()
         if (title.isBlank()) return null
         val subtitle = renderer.o("subtitle").runs()
-        if (VIDEO_WORD.containsMatchIn(title) || VIDEO_WORD.containsMatchIn(subtitle)) return null
+        // Same playlist exemption as parseBrowseItem: "9 videos" is how a
+        // YouTube-made playlist is billed, not a dead-end video chart.
+        val isPlaylist = browseId.startsWith("VL") || browseId.startsWith("PL") ||
+            "PLAYLIST" in pageType
+        if (!isPlaylist &&
+            (VIDEO_WORD.containsMatchIn(title) || VIDEO_WORD.containsMatchIn(subtitle))
+        ) return null
 
         return BrowseItem(
             browseId = browseId,

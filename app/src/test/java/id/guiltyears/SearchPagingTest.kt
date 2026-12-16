@@ -707,6 +707,32 @@ class SearchPagingTest {
     }
 
     @Test
+    fun `library list row playlist billed in videos is kept`() {
+        // A playlist made on YouTube is billed "Playlist • 9 videos" in the
+        // library list view; the video-chart filter must not drop it.
+        val json = """
+        {
+          "contents": [{
+            "musicResponsiveListItemRenderer": {
+              "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLVOLTAGE" } },
+              "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": { "runs": [{ "text": "Project Voltage" }] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": { "runs": [{ "text": "Playlist" }, { "text": " • " },
+                                       { "text": "9 videos" }] } } }
+              ]
+            }
+          }]
+        }
+        """.trimIndent()
+
+        val page = InnertubeParser.parseLibraryItemPage(Json.parseToJsonElement(json).jsonObject)
+
+        assertEquals(listOf("VLPLVOLTAGE"), page.items.map { it.browseId })
+    }
+
+    @Test
     fun `user playlists filter still excludes non editable auto playlists after paging`() {
         val playlists = InnertubeParser.parseUserPlaylists(
             listOf(

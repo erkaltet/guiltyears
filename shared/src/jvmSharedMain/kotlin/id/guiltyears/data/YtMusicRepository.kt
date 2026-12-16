@@ -626,6 +626,16 @@ object YtMusicRepository {
             // see [syncLikedMusic] and MainViewModel's fetchLibrary.
             val liked = async { browseSongs(LIKED_MUSIC).getOrNull() }
             val added = async { runCatching { songsPaged(LIBRARY_SONGS) }.getOrDefault(emptyList()) }
+            // Second source for the Playlists shelf: the library landing
+            // page. FEmusic_liked_playlists alone has come back holding
+            // only Liked Music for accounts whose playlists were made on
+            // YouTube, while the landing shelf still lists them; merging
+            // both (deduped by browse id) costs one parallel request.
+            val landingPlaylists = async {
+                runCatching { libraryItemsPaged(LIBRARY_LANDING) }
+                    .getOrDefault(emptyList())
+                    .filter { it.browseId?.startsWith("VL") == true }
+            }
             val shelves = LIBRARY_FEEDS
                 .map { (title, browseId) ->
                     async {
@@ -633,6 +643,20 @@ object YtMusicRepository {
                     }
                 }
                 .awaitAll()
+                .let { fetched ->
+                    val extra = landingPlaylists.await()
+                    if (extra.isEmpty()) fetched else {
+                        val shelf = fetched.firstOrNull { it.title == PLAYLISTS_SHELF }
+                        val known = shelf?.items.orEmpty().mapNotNull { it.browseId }.toSet()
+                        val merged = shelf?.items.orEmpty() +
+                            extra.filter { it.browseId !in known }
+                        if (shelf == null) {
+                            listOf(HomeShelf(PLAYLISTS_SHELF, merged)) + fetched
+                        } else {
+                            fetched.map { if (it === shelf) shelf.copy(items = merged) else it }
+                        }
+                    }
+                }
                 .filter { it.items.isNotEmpty() }
 
             val likedPage = liked.await()
@@ -1000,6 +1024,9 @@ object YtMusicRepository {
     /** Saved and own playlists; also what the "add to playlist" picker lists. */
     private const val LIBRARY_PLAYLISTS = "FEmusic_liked_playlists"
 
+    /** Library landing page; its Playlists shelf backstops [LIBRARY_PLAYLISTS]. */
+    private const val LIBRARY_LANDING = "FEmusic_library_landing"
+
     /**
      * What the playlists shelf is called in a [LibraryPage].
      *
@@ -1073,7 +1100,21 @@ object YtMusicRepository {
      * library-feed response.
      */
     suspend fun userPlaylists(): Result<List<UserPlaylist>> = call("playlists") {
-        InnertubeParser.parseUserPlaylists(libraryItemsPaged(LIBRARY_PLAYLISTS))
+        coroutineScope {
+            val feed = async { libraryItemsPaged(LIBRARY_PLAYLISTS) }
+            // Same landing backstop as library(): a playlist the liked-
+            // playlists feed omits should still be addable-to.
+            val landing = async {
+                runCatching { libraryItemsPaged(LIBRARY_LANDING) }
+                    .getOrDefault(emptyList())
+                    .filter { it.browseId?.startsWith("VL") == true }
+            }
+            val items = LinkedHashMap<String, ShelfItem>()
+            (feed.await() + landing.await()).forEach { item ->
+                item.browseId?.let { items.putIfAbsent(it, item) }
+            }
+            InnertubeParser.parseUserPlaylists(items.values.toList())
+        }
     }
 
     /**
