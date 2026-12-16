@@ -506,18 +506,24 @@ class MainActivity : AppCompatActivity() {
                 // longer exists and a page squeezed to a sliver to pay for it.
                 // A measured constraint cannot be stale — it is the very width
                 // the split is about to be laid out in.
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    GuiltyEarsApp(
-                        darkTheme = darkTheme,
-                        windowWidth = maxWidth,
-                        windowHeight = maxHeight,
-                        appBackdrop = appBackdrop,
-                    )
-                }
+                // Splash is a true overlay in the same Box as the app, so it
+                // always covers the first frames and always leaves on its
+                // own timer; the app composes underneath meanwhile.
                 var showSplash by remember { mutableStateOf(true) }
-                if (showSplash) {
-                    SplashOverlay(onDone = { showSplash = false })
-                } else {
+                Box(Modifier.fillMaxSize()) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        GuiltyEarsApp(
+                            darkTheme = darkTheme,
+                            windowWidth = maxWidth,
+                            windowHeight = maxHeight,
+                            appBackdrop = appBackdrop,
+                        )
+                    }
+                    if (showSplash) {
+                        SplashOverlay(onDone = { showSplash = false })
+                    }
+                }
+                if (!showSplash) {
                     // Kalau sebelumnya crash, tawarkan kirim log-nya sekali
                     // tap. Muncul setelah splash, di atas layar utama.
                     CrashLogDialog()
