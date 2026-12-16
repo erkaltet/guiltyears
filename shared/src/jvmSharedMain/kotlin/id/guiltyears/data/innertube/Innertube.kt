@@ -115,6 +115,14 @@ object Innertube {
 
     private const val TAG = "GuiltyEars"
 
+    /** When true, playback/search/tracking use the anonymous path without logging out. */
+    @Volatile
+    var incognito: Boolean = false
+
+    /** Session cookie to use for playback/search, or null while incognito is active. */
+    val effectiveCookie: String?
+        get() = if (incognito) null else cookie
+
     /** Session cookie captured by the login WebView; null = browse as guest. */
     var cookie: String? = null
         set(value) {
@@ -724,7 +732,7 @@ object Innertube {
     }
 
     suspend fun search(query: String, params: String? = null, anonymous: Boolean = true): JsonObject =
-        if (anonymous) {
+        if (anonymous || incognito) {
             postMusicAnonymous("search", region = searchRegion) {
                 put("query", query)
                 params?.let { put("params", it) }
@@ -737,13 +745,24 @@ object Innertube {
         }
 
     /** The next page of a filtered search result. */
-    suspend fun searchContinuation(token: String): JsonObject = postMusic(
-        endpoint = "search",
-        query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
-        region = searchRegion,
-    ) {
-        put("continuation", token)
-    }
+    suspend fun searchContinuation(token: String): JsonObject =
+        if (incognito) {
+            postMusicAnonymous(
+                endpoint = "search",
+                query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
+                region = searchRegion,
+            ) {
+                put("continuation", token)
+            }
+        } else {
+            postMusic(
+                endpoint = "search",
+                query = mapOf("ctoken" to token, "continuation" to token, "type" to "next"),
+                region = searchRegion,
+            ) {
+                put("continuation", token)
+            }
+        }
 
     /**
      * The typeahead list YouTube Music's own search box shows for a
@@ -755,8 +774,14 @@ object Innertube {
      * it affordable per keystroke where a search is not.
      */
     suspend fun searchSuggestions(input: String): JsonObject =
-        postMusic("music/get_search_suggestions", region = searchRegion) {
-            put("input", input)
+        if (incognito) {
+            postMusicAnonymous("music/get_search_suggestions", region = searchRegion) {
+                put("input", input)
+            }
+        } else {
+            postMusic("music/get_search_suggestions", region = searchRegion) {
+                put("input", input)
+            }
         }
 
     /**
@@ -1294,6 +1319,7 @@ object Innertube {
      */
     private suspend fun postMusicAnonymous(
         endpoint: String,
+        query: Map<String, String> = emptyMap(),
         /** The context's `gl`; null sends none. */
         region: String? = currentRegion,
         /** Which client to ask as; the web one unless a caller needs another. */
@@ -1313,6 +1339,7 @@ object Innertube {
                 header("X-YouTube-Client-Version", clientVersion)
                 header("Accept-Language", acceptLanguageHeader)
                 parameter("hl", currentLanguage)
+                query.forEach { (key, value) -> parameter(key, value) }
                 visitorData?.let { header("X-Goog-Visitor-Id", it) }
                 // No Cookie / Authorization headers — anonymous request.
                 setBody(

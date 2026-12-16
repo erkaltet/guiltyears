@@ -215,6 +215,8 @@ internal fun Modifier.miniPlayerGestures(
     pull: MiniPlayerPull?,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    /** Swipe left or right to dismiss the mini player and stop playback. */
+    onDismiss: (() -> Unit)? = null,
     /** Listening in a party whose host holds the controls. Swipes say so instead of skipping. */
     locked: Boolean = false,
     onBlocked: () -> Unit = {},
@@ -225,15 +227,19 @@ internal fun Modifier.miniPlayerGestures(
     val currentPull by rememberUpdatedState(pull)
     val currentOnNext by rememberUpdatedState(onNext)
     val currentOnPrevious by rememberUpdatedState(onPrevious)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentLocked by rememberUpdatedState(locked)
     val currentOnBlocked by rememberUpdatedState(onBlocked)
     val scope = rememberCoroutineScope()
     // Read at draw only, in the layer below: a pull moves the bar without
     // recomposing it.
     val lift = remember { mutableFloatStateOf(0f) }
+    val dragX = remember { mutableFloatStateOf(0f) }
     val settle = remember { arrayOfNulls<Job>(1) }
+    val settleX = remember { arrayOfNulls<Job>(1) }
     return pointerInput(Unit) {
         val trackThreshold = TRACK_SWIPE_THRESHOLD.toPx()
+        val dismissThreshold = 96.dp.toPx()
         val liftEase = PULL_LIFT_EASE.toPx()
         val maxVelocity = viewConfiguration.maximumFlingVelocity
         awaitEachGesture {
@@ -261,6 +267,44 @@ internal fun Modifier.miniPlayerGestures(
             val slopped = start ?: return@awaitEachGesture
 
             if (!vertical) {
+                val dismissHandler = currentOnDismiss
+                if (dismissHandler != null) {
+                    settleX[0]?.cancel()
+                    var dragged = slopped.position.x - down.position.x
+                    dragX.floatValue = dragged
+                    val finished = drag(pointer) { change ->
+                        dragged += change.positionChange().x
+                        dragX.floatValue = dragged
+                        change.consume()
+                    }
+                    if (finished && abs(dragged) >= dismissThreshold) {
+                        val direction = if (dragged >= 0f) 1f else -1f
+                        val from = dragX.floatValue
+                        val exitTarget = direction * size.width.coerceAtLeast(300).toFloat()
+                        settleX[0] = scope.launch {
+                            animate(
+                                initialValue = from,
+                                targetValue = exitTarget,
+                                animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                            ) { value, _ -> dragX.floatValue = value }
+                            dismissHandler()
+                            dragX.floatValue = 0f
+                        }
+                    } else {
+                        val from = dragX.floatValue
+                        settleX[0] = scope.launch {
+                            animate(
+                                initialValue = from,
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.72f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                            ) { value, _ -> dragX.floatValue = value }
+                        }
+                    }
+                    return@awaitEachGesture
+                }
                 var dragged = slopped.position.x - down.position.x
                 // Read before consuming: a consumed change reports no movement.
                 val finished = drag(pointer) { change ->
@@ -313,7 +357,13 @@ internal fun Modifier.miniPlayerGestures(
                 ) { value, _ -> lift.floatValue = value }
             }
         }
-    }.graphicsLayer { translationY = -lift.floatValue }
+    }.graphicsLayer {
+        translationY = -lift.floatValue
+        translationX = dragX.floatValue
+        if (dragX.floatValue != 0f && size.width > 0f) {
+            alpha = (1f - (abs(dragX.floatValue) / (size.width * 0.75f))).coerceIn(0.15f, 1f)
+        }
+    }
 }
 
 /**
@@ -359,6 +409,7 @@ fun MiniPlayer(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onExpand: () -> Unit,
+    onDismiss: (() -> Unit)? = null,
     /** @see id.guiltyears.data.listentogether.ListenTogether.State.controlsLocked */
     controlsLocked: Boolean = false,
     onBlockedControl: () -> Unit = {},
@@ -399,6 +450,12 @@ fun MiniPlayer(
                 onPrevious = {
                     haptics.play(Haptic.SkipPrevious)
                     onPrevious()
+                },
+                onDismiss = onDismiss?.let { dismiss ->
+                    {
+                        haptics.play(Haptic.Pause)
+                        dismiss()
+                    }
                 },
                 locked = controlsLocked,
                 onBlocked = onBlockedControl,

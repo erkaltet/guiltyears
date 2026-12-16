@@ -399,18 +399,17 @@ private val PARAM_SIZE_HINT = Regex("""=s\d+""")
  */
 const val ROW_ART_PX = 160
 
-/** Artwork for a shelf card: 166dp wide, so a little under 450px at 3x. */
-const val CARD_ART_PX = 480
+/** Artwork for a shelf card: capped at 360px to keep bitmap RAM low on 192MB-heap devices. */
+const val CARD_ART_PX = 360
 
 /** Artwork for a page header, drawn near enough full width. */
-const val HEADER_ART_PX = 720
+const val HEADER_ART_PX = 544
 
 /**
  * Artwork handed to the media session — the lock screen, the notification,
- * Android Auto. Generous because those surfaces draw it large and take one
- * copy: unlike a list row, nothing goes back for a better one later.
+ * Android Auto.
  */
-const val NOTIFICATION_ART_PX = 544
+const val NOTIFICATION_ART_PX = 384
 
 /**
  * Artwork for the full player — the sleeve and the full-bleed banner both, and
@@ -423,7 +422,7 @@ const val NOTIFICATION_ART_PX = 544
  * fetch could fail on its own — so the two could disagree about whether the
  * track had artwork at all.
  */
-const val PLAYER_ART_PX = 1200
+const val PLAYER_ART_PX = 720
 
 /** Memory-cache namespace shared by the player and same-resolution widgets. */
 const val PLAYER_ART_MEMORY_CACHE_KEY_EXTRA = "guiltyears_player_art_px"

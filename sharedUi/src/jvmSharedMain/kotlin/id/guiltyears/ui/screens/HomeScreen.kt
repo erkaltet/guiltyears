@@ -707,10 +707,7 @@ private fun HomeTitle(
                 style = style,
                 color = MaterialTheme.colorScheme.onBackground,
             )
-            if (replayYear != null) {
-                Spacer(Modifier.width(14.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
-            }
+            // Replay'26 home header button intentionally omitted (replay code kept dormant).
         }
         Text(
             text = title,

@@ -339,14 +339,22 @@ class GuiltyEarsApplication : Application(), SingletonImageLoader.Factory, Confi
                 add(OkHttpNetworkFetcherFactory(callFactory = { coilHttpClient }))
             }
             .memoryCache {
-                MemoryCache.Builder()
-                    .maxSizePercent(context, 0.20)
-                    .build()
+                val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val heapMb = am?.memoryClass ?: 192
+                val builder = MemoryCache.Builder()
+                if (heapMb <= 256) {
+                    // Cap image memory cache on 192MB-class devices so MediaCodecAudioRenderer
+                    // and Compose have headroom without hitting OutOfMemoryError.
+                    builder.maxSizeBytes(16L * 1024 * 1024)
+                } else {
+                    builder.maxSizePercent(context, 0.12)
+                }
+                builder.build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(100L * 1024 * 1024)
+                    .maxSizeBytes(48L * 1024 * 1024)
                     .build()
             }
             // Covers arriving with a hard cut read as the list flickering as
@@ -389,6 +397,19 @@ class GuiltyEarsApplication : Application(), SingletonImageLoader.Factory, Confi
             secret = secret,
             sessionKey = sessionKey,
         )
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
     }
 
     companion object {

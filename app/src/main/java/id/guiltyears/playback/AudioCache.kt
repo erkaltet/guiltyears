@@ -105,7 +105,7 @@ object AudioCache {
      * ranges are served at line rate: two megabytes lands in about a third of a
      * second on this connection, against seventy seconds streamed.
      */
-    private const val CHUNK_BYTES = 2L * 1024 * 1024
+    private const val CHUNK_BYTES = 1L * 1024 * 1024
 
     /**
      * What [cacheWholeOnce] risks before committing to a whole [CHUNK_BYTES].
@@ -121,7 +121,7 @@ object AudioCache {
      * to set well past the half-minute of audio any caller actually wants —
      * eight megabytes covers that even for lossless.
      */
-    private const val HEAD_PROBE_BYTES = 8L * 1024 * 1024
+    private const val HEAD_PROBE_BYTES = 4L * 1024 * 1024
 
     /**
      * What [requestAnalysisHead] asks for when the track's real size can't be
@@ -133,7 +133,7 @@ object AudioCache {
      * just resolved the stream — and a blind request is the one case where
      * spending more would be the listener's data spent on a guess.
      */
-    private const val MAX_ANALYSIS_HEAD_BYTES = 4L * 1024 * 1024
+    private const val MAX_ANALYSIS_HEAD_BYTES = 2L * 1024 * 1024
 
     /**
      * The most [requestAnalysisHead] will pull for one track when its size *is*
@@ -148,7 +148,7 @@ object AudioCache {
      * Taking the whole file in one request is also what keeps the entry
      * single-sourced; see [analysisHeadSize].
      */
-    private const val MAX_ANALYSIS_TRACK_BYTES = 16L * 1024 * 1024
+    private const val MAX_ANALYSIS_TRACK_BYTES = 8L * 1024 * 1024
 
     /**
      * How long [renditionKeysFor]'s answer is reused. Short enough that a

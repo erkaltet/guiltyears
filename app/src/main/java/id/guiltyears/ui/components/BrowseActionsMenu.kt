@@ -128,6 +128,8 @@ fun BrowseActionsMenu(
      */
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    isPrivate: Boolean = false,
+    onTogglePrivate: (() -> Unit)? = null,
     onRename: ((String) -> Unit)? = null,
     /**
      * Opens the reorder page for one of the account's own playlists — set
@@ -258,6 +260,13 @@ fun BrowseActionsMenu(
                 ActionRow(
                     SfIcons.Pin,
                     stringResource(if (isPinned) R.string.unpin else R.string.pin),
+                    onClick = it,
+                )
+            }
+            onTogglePrivate?.let {
+                ActionRow(
+                    SfIcons.VisibilityOff,
+                    stringResource(if (isPrivate) R.string.unmark_playlist_private else R.string.mark_playlist_private),
                     onClick = it,
                 )
             }

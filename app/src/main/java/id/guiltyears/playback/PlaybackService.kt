@@ -6548,6 +6548,7 @@ class PlaybackService : MediaLibraryService() {
         .setBandwidthMeter(meter)
         .setLoadControl(
             DefaultLoadControl.Builder()
+                .setAllocator(androidx.media3.exoplayer.upstream.DefaultAllocator(true, 32 * 1024))
                 .setBufferDurationsMs(
                     /* minBufferMs = */ AUDITION_BUFFER_MS,
                     /* maxBufferMs = */ AUDITION_BUFFER_MS,
@@ -8106,8 +8107,9 @@ class PlaybackService : MediaLibraryService() {
      *    hand only buys the next stall.
      */
     private fun farBufferingLoadControl() = DefaultLoadControl.Builder()
+        .setAllocator(androidx.media3.exoplayer.upstream.DefaultAllocator(true, 32 * 1024))
         .setBufferDurationsMs(
-            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+            /* minBufferMs = */ 15_000,
             /* maxBufferMs = */ FAR_BUFFER_MS,
             /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
             /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
@@ -11965,16 +11967,16 @@ class PlaybackService : MediaLibraryService() {
         const val LOOP_MIX_LYRICS_TIMEOUT_MS = 10_000L
 
         /** Past any song, so the byte ceiling is what stops loading. */
-        const val FAR_BUFFER_MS = 15 * 60 * 1000
+        const val FAR_BUFFER_MS = 2 * 60 * 1000
 
-        /** ~6 minutes at 160kbps: a whole track, for all but the longest. */
-        const val FAR_BUFFER_BYTES = 8 * 1024 * 1024
+        /** Capped at 3MB to prevent MediaCodecAudioRenderer OOM on 192MB-heap devices. */
+        const val FAR_BUFFER_BYTES = 3 * 1024 * 1024
 
         /**
          * A short nudge backwards, and no more: this shares the byte ceiling
          * above with the read-ahead it would otherwise starve.
          */
-        const val BACK_BUFFER_MS = 30 * 1000
+        const val BACK_BUFFER_MS = 10 * 1000
 
         /** Enough to cover the decoder's own latency, not seconds of dead air. */
         const val START_PLAYBACK_MS = 500
@@ -12138,9 +12140,9 @@ class PlaybackService : MediaLibraryService() {
          * eight megabytes in under fifteen seconds. Transient, and freed with
          * the player a moment later.
          */
-        const val AUDITION_BUFFER_MS = 40_000
+        const val AUDITION_BUFFER_MS = 15_000
 
-        const val AUDITION_BUFFER_BYTES = 24 * 1024 * 1024
+        const val AUDITION_BUFFER_BYTES = 4 * 1024 * 1024
 
         /**
          * The pause between releasing the audition player and swapping onto

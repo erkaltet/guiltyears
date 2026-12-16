@@ -139,6 +139,20 @@ enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark")
 }
 
+enum class AppThemePalette(val label: String) {
+    DEFAULT("GuiltyEars"),
+    BLACK("Black"),
+    METALLIC("Metallic"),
+    MIKU_TEAL("Miku Teal"),
+    CUSTOM("Custom"),
+}
+
+enum class PrivacyUnlockMethod(val label: String) {
+    NONE("None"),
+    PIN("PIN"),
+    BIOMETRIC("Fingerprint / Device lock"),
+}
+
 /**
  * How the app's SF Pro Display is set. [DEFAULT] draws each weight one cut
  * lighter and spaces it to Apple Music's own screens; [LEGACY] is the cut the
@@ -496,7 +510,20 @@ object AppSettings {
     /** What Karaoke is doing, for the button; written by the playback service. */
     val karaokeStatus = MutableStateFlow(id.guiltyears.ui.player.KaraokeStatus.Off)
     val themeMode = MutableStateFlow(ThemeMode.DARK)
+    val themePalette = MutableStateFlow(AppThemePalette.DEFAULT)
+    val customThemeColor = MutableStateFlow(0xFFE91E8C.toInt())
     val appFont = MutableStateFlow(AppFont.DEFAULT)
+
+    /** Privacy: incognito disables local/remote history recording and uses anonymous playback/search. */
+    val incognitoMode = MutableStateFlow(false)
+    val hidePrivatePlaylists = MutableStateFlow(false)
+    val privatePlaylists = MutableStateFlow<Set<String>>(emptySet())
+    val privacyUnlockMethod = MutableStateFlow(PrivacyUnlockMethod.NONE)
+    val privacyPinHash = MutableStateFlow("")
+
+    /** Backup & sync scheduling master toggles (default ON, user can disable). */
+    val autoBackupEnabled = MutableStateFlow(true)
+    val autoSyncEnabled = MutableStateFlow(true)
 
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
@@ -1264,9 +1291,23 @@ object AppSettings {
         themeMode.value = runCatching {
             ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "DARK")
         }.getOrDefault(ThemeMode.DARK)
+        themePalette.value = runCatching {
+            AppThemePalette.valueOf(prefs.getString(KEY_THEME_PALETTE, null) ?: AppThemePalette.DEFAULT.name)
+        }.getOrDefault(AppThemePalette.DEFAULT)
+        customThemeColor.value = prefs.getInt(KEY_CUSTOM_THEME_COLOR, 0xFFE91E8C.toInt())
         appFont.value = runCatching {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
+        incognitoMode.value = prefs.getBoolean(KEY_INCOGNITO_MODE, false)
+        id.guiltyears.data.innertube.Innertube.incognito = incognitoMode.value
+        hidePrivatePlaylists.value = prefs.getBoolean(KEY_HIDE_PRIVATE_PLAYLISTS, false)
+        privatePlaylists.value = prefs.getStringSet(KEY_PRIVATE_PLAYLISTS, emptySet())?.toSet() ?: emptySet()
+        privacyUnlockMethod.value = runCatching {
+            PrivacyUnlockMethod.valueOf(prefs.getString(KEY_PRIVACY_UNLOCK_METHOD, null) ?: PrivacyUnlockMethod.NONE.name)
+        }.getOrDefault(PrivacyUnlockMethod.NONE)
+        privacyPinHash.value = prefs.getString(KEY_PRIVACY_PIN_HASH, "") ?: ""
+        autoBackupEnabled.value = prefs.getBoolean(KEY_AUTO_BACKUP_ENABLED, true)
+        autoSyncEnabled.value = prefs.getBoolean(KEY_AUTO_SYNC_ENABLED, true)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
@@ -1775,6 +1816,66 @@ object AppSettings {
     fun setThemeMode(value: ThemeMode) {
         themeMode.value = value
         prefs.edit().putString(KEY_THEME, value.name).apply()
+    }
+
+    fun setThemePalette(value: AppThemePalette) {
+        themePalette.value = value
+        prefs.edit().putString(KEY_THEME_PALETTE, value.name).apply()
+    }
+
+    fun setCustomThemeColor(argb: Int) {
+        customThemeColor.value = argb
+        prefs.edit().putInt(KEY_CUSTOM_THEME_COLOR, argb).apply()
+    }
+
+    fun setIncognitoMode(value: Boolean) {
+        incognitoMode.value = value
+        id.guiltyears.data.innertube.Innertube.incognito = value
+        prefs.edit().putBoolean(KEY_INCOGNITO_MODE, value).apply()
+    }
+
+    fun setHidePrivatePlaylists(value: Boolean) {
+        hidePrivatePlaylists.value = value
+        prefs.edit().putBoolean(KEY_HIDE_PRIVATE_PLAYLISTS, value).apply()
+    }
+
+    fun togglePrivatePlaylist(browseId: String) {
+        val current = privatePlaylists.value
+        val updated = if (browseId in current) current - browseId else current + browseId
+        privatePlaylists.value = updated
+        prefs.edit().putStringSet(KEY_PRIVATE_PLAYLISTS, updated).apply()
+    }
+
+    fun setPrivacyUnlockMethod(value: PrivacyUnlockMethod) {
+        privacyUnlockMethod.value = value
+        prefs.edit().putString(KEY_PRIVACY_UNLOCK_METHOD, value.name).apply()
+    }
+
+    private fun hashPin(pin: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("guiltyears_pin_v1:$pin".toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun setPrivacyPin(pin: String) {
+        val hashed = hashPin(pin)
+        privacyPinHash.value = hashed
+        prefs.edit().putString(KEY_PRIVACY_PIN_HASH, hashed).apply()
+    }
+
+    fun verifyPrivacyPin(pin: String): Boolean {
+        val stored = privacyPinHash.value
+        return stored.isNotEmpty() && stored == hashPin(pin)
+    }
+
+    fun setAutoBackupEnabled(value: Boolean) {
+        autoBackupEnabled.value = value
+        prefs.edit().putBoolean(KEY_AUTO_BACKUP_ENABLED, value).apply()
+    }
+
+    fun setAutoSyncEnabled(value: Boolean) {
+        autoSyncEnabled.value = value
+        prefs.edit().putBoolean(KEY_AUTO_SYNC_ENABLED, value).apply()
     }
 
     fun setAppFont(value: AppFont) {
@@ -2887,6 +2988,15 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
+    private const val KEY_THEME_PALETTE = "theme_palette"
+    private const val KEY_CUSTOM_THEME_COLOR = "custom_theme_color"
+    private const val KEY_INCOGNITO_MODE = "incognito_mode"
+    private const val KEY_HIDE_PRIVATE_PLAYLISTS = "hide_private_playlists"
+    private const val KEY_PRIVATE_PLAYLISTS = "private_playlists"
+    private const val KEY_PRIVACY_UNLOCK_METHOD = "privacy_unlock_method"
+    private const val KEY_PRIVACY_PIN_HASH = "privacy_pin_hash"
+    private const val KEY_AUTO_BACKUP_ENABLED = "auto_backup_enabled"
+    private const val KEY_AUTO_SYNC_ENABLED = "auto_sync_enabled"
 }
 
 

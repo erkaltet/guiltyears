@@ -59,11 +59,15 @@ import id.guiltyears.ui.player.PlayerSettings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -84,16 +88,13 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.PathOperation
 import kotlin.math.exp
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -1626,21 +1627,7 @@ private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, 
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 5.dp))
                 .thumbnailBorder(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 5.dp)),
         ) {
-            // Still. A shelf of tiles each breathing on its own loop kept the
-            // page under the glass bars redrawing — and the bars' blur with
-            // it — for as long as the shelf was in view; the motion is Top
-            // Picks' own, one card at a time.
-            MoodArt(mood, mood.style(), Modifier.fillMaxSize(), square = true, still = true)
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 8.dp)
-                    .height(16.dp)
-                    .aspectRatio(200f / 240f),
-            )
+            GuiltyEarsMoodArtwork(mood = mood, modifier = Modifier.fillMaxSize())
         }
         Spacer(Modifier.height(10.dp))
         Text(
@@ -1650,6 +1637,133 @@ private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, 
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * GuiltyEars' own vector artwork for Find Your Mood tiles: a mood-tinted
+ * gradient backdrop with stylized headphones, devil horns, acoustic rings,
+ * and a pointed tail flourish — drawn purely in Compose Canvas with zero
+ * inherited bitmap assets.
+ */
+@Composable
+private fun GuiltyEarsMoodArtwork(mood: TopPickMood, modifier: Modifier = Modifier) {
+    val palette = remember(mood) {
+        when (mood.ordinal % 7) {
+            0 -> Triple(Color(0xFF420A2C), Color(0xFFE91E8C), Color(0xFFFF8AC9))
+            1 -> Triple(Color(0xFF1F0C42), Color(0xFF8A3FFC), Color(0xFFD2B4FF))
+            2 -> Triple(Color(0xFF0A2A32), Color(0xFF39C5BB), Color(0xFF9DF2EC))
+            3 -> Triple(Color(0xFF3E0B1A), Color(0xFFE53955), Color(0xFFFF9AAD))
+            4 -> Triple(Color(0xFF33180A), Color(0xFFFF6D2E), Color(0xFFFFBFA0))
+            5 -> Triple(Color(0xFF0E1D45), Color(0xFF3A7BFF), Color(0xFFA8C7FF))
+            else -> Triple(Color(0xFF2B0E38), Color(0xFFD938A8), Color(0xFFFFA8E4))
+        }
+    }
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.52f
+
+        // Rich diagonal GuiltyEars gradient base
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(palette.first, palette.second, palette.first.copy(alpha = 0.92f)),
+                start = Offset(0f, 0f),
+                end = Offset(w, h),
+            ),
+        )
+        // Soft radial highlight behind the motif
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(palette.third.copy(alpha = 0.42f), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = w * 0.62f,
+            ),
+            radius = w * 0.62f,
+            center = Offset(cx, cy),
+        )
+        // Subtle acoustic rings
+        val ringStroke = Stroke(width = w * 0.015f)
+        drawCircle(
+            color = Color.White.copy(alpha = 0.12f),
+            radius = w * 0.36f,
+            center = Offset(cx, cy),
+            style = ringStroke,
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.08f),
+            radius = w * 0.47f,
+            center = Offset(cx, cy),
+            style = ringStroke,
+        )
+
+        // Headphones headband arch
+        val bandRadius = w * 0.25f
+        val bandStroke = Stroke(width = w * 0.055f, cap = StrokeCap.Round)
+        drawArc(
+            color = Color.White.copy(alpha = 0.92f),
+            startAngle = 195f,
+            sweepAngle = 150f,
+            useCenter = false,
+            topLeft = Offset(cx - bandRadius, cy - bandRadius * 1.05f),
+            size = Size(bandRadius * 2f, bandRadius * 2f),
+            style = bandStroke,
+        )
+        // Left & right earcups
+        val cupW = w * 0.11f
+        val cupH = h * 0.22f
+        val cupY = cy - cupH * 0.22f
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.94f),
+            topLeft = Offset(cx - bandRadius - cupW * 0.35f, cupY),
+            size = Size(cupW, cupH),
+            cornerRadius = CornerRadius(cupW * 0.45f, cupW * 0.45f),
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.94f),
+            topLeft = Offset(cx + bandRadius - cupW * 0.65f, cupY),
+            size = Size(cupW, cupH),
+            cornerRadius = CornerRadius(cupW * 0.45f, cupW * 0.45f),
+        )
+
+        // Stylized GuiltyEars devil horns perched on the headband
+        val leftHorn = Path().apply {
+            moveTo(cx - w * 0.17f, cy - h * 0.19f)
+            quadraticTo(cx - w * 0.27f, cy - h * 0.34f, cx - w * 0.21f, cy - h * 0.40f)
+            quadraticTo(cx - w * 0.11f, cy - h * 0.31f, cx - w * 0.08f, cy - h * 0.24f)
+            close()
+        }
+        val rightHorn = Path().apply {
+            moveTo(cx + w * 0.17f, cy - h * 0.19f)
+            quadraticTo(cx + w * 0.27f, cy - h * 0.34f, cx + w * 0.21f, cy - h * 0.40f)
+            quadraticTo(cx + w * 0.11f, cy - h * 0.31f, cx + w * 0.08f, cy - h * 0.24f)
+            close()
+        }
+        drawPath(leftHorn, color = palette.third.copy(alpha = 0.95f))
+        drawPath(rightHorn, color = palette.third.copy(alpha = 0.95f))
+
+        // Pointed devil-tail flourish curving across the lower-right corner
+        val tailStem = Path().apply {
+            moveTo(cx + w * 0.02f, cy + h * 0.24f)
+            cubicTo(
+                cx + w * 0.18f, cy + h * 0.36f,
+                cx + w * 0.30f, cy + h * 0.20f,
+                cx + w * 0.36f, cy + h * 0.27f,
+            )
+        }
+        drawPath(
+            path = tailStem,
+            color = palette.third.copy(alpha = 0.9f),
+            style = Stroke(width = w * 0.032f, cap = StrokeCap.Round),
+        )
+        val tailTip = Path().apply {
+            moveTo(cx + w * 0.43f, cy + h * 0.30f)
+            lineTo(cx + w * 0.32f, cy + h * 0.21f)
+            lineTo(cx + w * 0.34f, cy + h * 0.33f)
+            close()
+        }
+        drawPath(tailTip, color = palette.third.copy(alpha = 0.95f))
     }
 }
 

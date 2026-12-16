@@ -135,6 +135,7 @@ object ListeningStats {
      */
     fun record(song: Song, playedMs: Long, countsAsPlay: Boolean) {
         if (!ready) return
+        if (id.guiltyears.data.settings.AppSettings.incognitoMode.value) return
         if (playedMs <= 0 && !countsAsPlay) return
         if (song.videoId.isBlank()) return
         val now = System.currentTimeMillis()

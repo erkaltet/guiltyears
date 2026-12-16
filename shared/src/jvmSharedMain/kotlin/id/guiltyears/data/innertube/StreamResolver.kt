@@ -540,7 +540,7 @@ object StreamResolver {
             skip += found.profileId
 
             if (escalateToUpload && attempt == 0 && !uploaded &&
-                verdict == Probe.REFUSED && !Innertube.cookie.isNullOrBlank()
+                verdict == Probe.REFUSED && !Innertube.effectiveCookie.isNullOrBlank()
             ) {
                 askAsUpload(videoId, maxKbps, requireM4a)?.let { return it }
             }

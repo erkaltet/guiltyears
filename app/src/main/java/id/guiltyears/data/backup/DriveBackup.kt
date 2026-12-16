@@ -29,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -161,7 +162,9 @@ object DriveBackup {
         scope.launch {
             var firstLook = true
             settings
-                .map { Triple(it.account != null && !it.needsDevice, it.frequency, it.overCellular) }
+                .combine(id.guiltyears.data.settings.AppSettings.autoBackupEnabled) { s, enabled ->
+                    Triple(enabled && s.account != null && !s.needsDevice, s.frequency, s.overCellular)
+                }
                 .distinctUntilChanged()
                 .collect { (ready, frequency, cellular) ->
                     if (ready && frequency != BackupFrequency.OFF) {
@@ -175,6 +178,7 @@ object DriveBackup {
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
+                if (!id.guiltyears.data.settings.AppSettings.autoBackupEnabled.value) return
                 val s = _settings.value
                 if (s.account == null || s.needsDevice || s.needsSignIn) return
                 if (System.currentTimeMillis() - prefs.getLong(KEY_LAST_PULL, 0L) < CATCH_UP_MILLIS) return

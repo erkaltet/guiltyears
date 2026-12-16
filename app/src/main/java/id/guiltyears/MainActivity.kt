@@ -460,6 +460,8 @@ class MainActivity : AppCompatActivity() {
             .onFailure { android.util.Log.w("GuiltyEars", "MusicLink.consume failed", it) }
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
+            val themePalette by AppSettings.themePalette.collectAsStateWithLifecycle()
+            val customThemeColor by AppSettings.customThemeColor.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
             val highPerformance by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
             val liquidGlassEnabled by AppSettings.liquidGlass.collectAsStateWithLifecycle()
@@ -474,7 +476,12 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            GuiltyEarsTheme(darkTheme = darkTheme, font = appFont) {
+            GuiltyEarsTheme(
+                darkTheme = darkTheme,
+                font = appFont,
+                palette = themePalette,
+                customColorArgb = customThemeColor,
+            ) {
                 // The glass surfaces sample this layer, and a layer records only
                 // what is drawn into it — which, for GuiltyEars, is a page that
                 // paints no background of its own. Everywhere a page is not
@@ -2292,6 +2299,20 @@ private fun GuiltyEarsApp(
      * permission arrives as forty loose tracks.
      */
     var downloadPendingFrom by remember { mutableStateOf<DownloadTarget?>(null) }
+    val voiceSearchLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                viewModel.onQueryChange(spoken)
+                viewModel.submitSearch()
+            }
+        }
+    }
     val notifyPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* Refusing costs the progress notification, not the download. */ }
@@ -3895,6 +3916,27 @@ private fun GuiltyEarsApp(
                                 },
                                 onAddonHistoryRemove = viewModel::removeAddonSearch,
                                 onAddonHistoryClear = viewModel::clearAddonSearchHistory,
+                                onVoiceSearch = {
+                                    val speechIntent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(
+                                            android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                            android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                                        )
+                                        putExtra(
+                                            android.speech.RecognizerIntent.EXTRA_PROMPT,
+                                            context.getString(R.string.voice_search_prompt),
+                                        )
+                                    }
+                                    try {
+                                        voiceSearchLauncher.launch(speechIntent)
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.voice_search_unavailable),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
                                 // The same queue opening the Local Music folder and
                                 // tapping the row there would give.
                                 onLibrarySongClick = { songs, index ->
@@ -3942,40 +3984,67 @@ private fun GuiltyEarsApp(
                                 pullState = mixesPull,
                                 contentPadding = listPadding,
                             )
-                            else -> LibraryScreen(
-                                signedIn = signedIn,
-                                state = libraryState,
-                                listState = libraryListState,
-                                onShelfItemClick = onLibraryItemClick,
-                                // Every shelf here has a menu behind it now — the account's
-                                // own playlists get rename and delete on top of what a saved
-                                // album or a Liked Music card gets. Holding an artist still
-                                // does nothing; see [onBrowseLongPress].
-                                onShelfItemLongPress = onBrowseLongPress,
-                                onNewPlaylist = { creatingPlaylist = true },
-                                onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
-                                onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
-                                replay = {
-                                    LibraryReplayEntry(
-                                        cards = replayCards,
-                                        loading = replay.loading,
-                                        holder = account?.name.orEmpty(),
-                                        memberSince = replay.memberSince,
-                                        onOpenReplay = { page ->
-                                            replayLandingPage = page
-                                            navigator.push(AppRoute.Replay)
-                                        },
-                                    )
-                                },
-                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
-                                onRetry = viewModel::loadLibrary,
-                                refreshing = MainViewModel.Feed.LIBRARY in refreshing,
-                                onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
-                                pullState = libraryPull,
-                                contentPadding = listPadding,
-                                links = libraryLinks(),
-                                deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
-                            )
+                            else -> {
+                                val hidePrivate by AppSettings.hidePrivatePlaylists.collectAsStateWithLifecycle()
+                                val privateIds by AppSettings.privatePlaylists.collectAsStateWithLifecycle()
+                                val visibleLibraryState = remember(libraryState, hidePrivate, privateIds) {
+                                    val state = libraryState
+                                    if (!hidePrivate || privateIds.isEmpty() || state !is UiState.Success) {
+                                        state
+                                    } else {
+                                        UiState.Success(
+                                            state.data.copy(
+                                                shelves = state.data.shelves.mapNotNull { shelf ->
+                                                    val kept = shelf.items.filter { it.browseId !in privateIds }
+                                                    if (kept.isEmpty()) null else shelf.copy(items = kept)
+                                                },
+                                            ),
+                                        )
+                                    }
+                                }
+                                val allDeviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems
+                                val visibleDeviceItems = remember(allDeviceItems, hidePrivate, privateIds) {
+                                    if (!hidePrivate || privateIds.isEmpty()) {
+                                        allDeviceItems
+                                    } else {
+                                        allDeviceItems.filter { it.browseId !in privateIds }
+                                    }
+                                }
+                                LibraryScreen(
+                                    signedIn = signedIn,
+                                    state = visibleLibraryState,
+                                    listState = libraryListState,
+                                    onShelfItemClick = onLibraryItemClick,
+                                    // Every shelf here has a menu behind it now — the account's
+                                    // own playlists get rename and delete on top of what a saved
+                                    // album or a Liked Music card gets. Holding an artist still
+                                    // does nothing; see [onBrowseLongPress].
+                                    onShelfItemLongPress = onBrowseLongPress,
+                                    onNewPlaylist = { creatingPlaylist = true },
+                                    onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
+                                    onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
+                                    replay = {
+                                        LibraryReplayEntry(
+                                            cards = replayCards,
+                                            loading = replay.loading,
+                                            holder = account?.name.orEmpty(),
+                                            memberSince = replay.memberSince,
+                                            onOpenReplay = { page ->
+                                                replayLandingPage = page
+                                                navigator.push(AppRoute.Replay)
+                                            },
+                                        )
+                                    },
+                                    onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                    onRetry = viewModel::loadLibrary,
+                                    refreshing = MainViewModel.Feed.LIBRARY in refreshing,
+                                    onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
+                                    pullState = libraryPull,
+                                    contentPadding = listPadding,
+                                    links = libraryLinks(),
+                                    deviceItems = visibleDeviceItems,
+                                )
+                            }
                         }
                     }
                     // A pushed page keeps its saved state — a scroll position,
@@ -4423,6 +4492,10 @@ private fun GuiltyEarsApp(
                         } else {
                             playerSheetMotion::open
                         },
+                        onDismiss = {
+                            controller?.stop()
+                            controller?.clearMediaItems()
+                        },
                         controlsLocked = controlsLocked,
                         onBlockedControl = showHostOnlyNotice,
                         dock = activeDock,
@@ -4462,6 +4535,10 @@ private fun GuiltyEarsApp(
                                 { showNowPlaying = true }
                             } else {
                                 playerSheetMotion::open
+                            },
+                            onDismiss = {
+                                controller?.stop()
+                                controller?.clearMediaItems()
                             },
                             controlsLocked = controlsLocked,
                             onBlockedControl = showHostOnlyNotice,
@@ -5460,11 +5537,15 @@ private fun GuiltyEarsApp(
             val downloadable = remote ||
                 target.browseId?.startsWith("local:playlist:sp_local_") == true
             val pinnedPlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
+            val privatePlaylists by AppSettings.privatePlaylists.collectAsStateWithLifecycle()
             // Device playlists and directories have nowhere on the Library
             // page to be pinned to that would still mean anything off-device.
             val pinnableId = target.browseId?.takeIf {
                 target.type == BrowseType.PLAYLIST &&
                     !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX)
+            }
+            val privateableId = target.browseId?.takeIf {
+                target.type == BrowseType.PLAYLIST && !it.startsWith(LocalGroups.PREFIX)
             }
             // One of the offline player's own playlists, which are the user's
             // to rename and delete — all but Liked, which is the app's.
@@ -5584,6 +5665,13 @@ private fun GuiltyEarsApp(
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
+                        browseActions = null
+                    }
+                },
+                isPrivate = privateableId != null && privateableId in privatePlaylists,
+                onTogglePrivate = privateableId?.let { id ->
+                    {
+                        AppSettings.togglePrivatePlaylist(id)
                         browseActions = null
                     }
                 },

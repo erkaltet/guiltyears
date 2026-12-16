@@ -99,7 +99,8 @@ object PlaylistSync {
 
     /** Whether either setting wants checks run at all. */
     private val enabled: Boolean
-        get() = AppSettings.syncDownloadedPlaylists.value || AppSettings.downloadLikedSongs.value
+        get() = AppSettings.autoSyncEnabled.value &&
+            (AppSettings.syncDownloadedPlaylists.value || AppSettings.downloadLikedSongs.value)
 
     /**
      * Follows the two settings and the Wi-Fi rule their schedule depends on.
@@ -113,6 +114,9 @@ object PlaylistSync {
             var was: Pair<Boolean, Boolean>? = null
             AppSettings.syncDownloadedPlaylists
                 .combine(AppSettings.downloadLikedSongs) { playlists, liked -> playlists to liked }
+                .combine(AppSettings.autoSyncEnabled) { settings, masterEnabled ->
+                    if (masterEnabled) settings else (false to false)
+                }
                 .combine(AppSettings.wifiOnlyDownloads) { settings, wifiOnly -> settings to wifiOnly }
                 .distinctUntilChanged()
                 .collect { (settings, wifiOnly) ->
@@ -142,7 +146,7 @@ object PlaylistSync {
                     status == LikeStatus.LIKE && before[id] != LikeStatus.LIKE
                 }
                 before = now
-                if (newlyLiked && AppSettings.downloadLikedSongs.value) checkLikedSoon(app)
+                if (newlyLiked && AppSettings.autoSyncEnabled.value && AppSettings.downloadLikedSongs.value) checkLikedSoon(app)
             }
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

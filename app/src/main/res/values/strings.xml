@@ -290,7 +290,7 @@
     <string name="skip_silence">Skip silence</string>
     <string name="skip_silence_subtitle">Trim gaps longer than a second</string>
     <string name="skip_silence_float_subtitle">Unavailable on 32-bit float output</string>
-    <string name="content_preferences">Content Preferences</string>
+    <string name="content_preferences">Preferences</string>
     <string name="hide_recents">Hide Recents</string>
     <string name="hide_home_videos">Hide videos from Home</string>
     <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
@@ -1351,11 +1351,11 @@
     <string name="spotify_import_language_preference" translatable="false">Language preference</string>
     <string name="spotify_import_language_hint" translatable="false">e.g. Punjabi, Marathi, Korean…</string>
     <string name="spotify_library_subtitle">Your Spotify playlists</string>
-    <string name="onboarding_title">Millions of songs, stream on GuiltyEars</string>
-    <string name="onboarding_connect_title">Connect your YouTube account</string>
-    <string name="onboarding_connect_body">Bring your library, playlists and mixes with you. Optional — GuiltyEars works signed out too.</string>
-    <string name="onboarding_sign_in_google">Sign in with Google</string>
-    <string name="onboarding_skip_sign_in">Skip sign in</string>
+    <string name="onboarding_title">Your guilty pleasures, turned all the way up</string>
+    <string name="onboarding_connect_title">Link YouTube Music?</string>
+    <string name="onboarding_connect_body">Pull in your playlists, likes, and mixes—or stay completely anonymous. GuiltyEars plays loud either way.</string>
+    <string name="onboarding_sign_in_google">Continue with Google</string>
+    <string name="onboarding_skip_sign_in">Listen without signing in</string>
     <string name="song_info">Song Info</string>
     <string name="song_info_album">Album</string>
     <string name="song_info_release_date">Release date</string>
@@ -1582,4 +1582,43 @@
     <string name="source_proxy_test">Test this source\'s proxy</string>
     <string name="auto_play_on_bluetooth_connection">Auto-play on Bluetooth connection</string>
     <string name="auto_play_on_bluetooth_connection_subtitle">Resumes playback when Bluetooth headphones or a speaker connect, unless you paused it yourself</string>
+    <!-- Privacy -->
+    <string name="privacy">Privacy</string>
+    <string name="incognito_mode">Incognito mode</string>
+    <string name="incognito_mode_subtitle">Stops recording local history and plays or searches anonymously without signing you out</string>
+    <string name="hide_private_playlists">Hide private playlists</string>
+    <string name="hide_private_playlists_subtitle">Hides playlists marked private from your Library (%1$d marked)</string>
+    <string name="privacy_unlock_method">Unlock method</string>
+    <string name="privacy_unlock_none">None</string>
+    <string name="privacy_unlock_pin">PIN</string>
+    <string name="privacy_unlock_biometric">Fingerprint / Device lock</string>
+    <string name="privacy_set_pin">Set PIN</string>
+    <string name="privacy_change_pin">Change PIN</string>
+    <string name="privacy_pin_set_subtitle">PIN is configured</string>
+    <string name="privacy_pin_unset_subtitle">Tap to create a 4+ digit PIN</string>
+    <string name="privacy_enter_pin">Enter PIN</string>
+    <string name="privacy_new_pin">New PIN (at least 4 digits)</string>
+    <string name="privacy_wrong_pin">Incorrect PIN</string>
+    <string name="privacy_unlock_title">Unlock private playlists</string>
+    <string name="privacy_unlock_prompt">Verify your identity to show private playlists</string>
+    <string name="privacy_device_lock_unavailable">No screen lock is set up on this device</string>
+    <string name="mark_playlist_private">Mark as private</string>
+    <string name="unmark_playlist_private">Remove from private</string>
+    <!-- Backup & Sync master toggles -->
+    <string name="auto_backup_enabled">Automatic backup</string>
+    <string name="auto_backup_enabled_subtitle">Allows scheduled Google Drive backups and catch-up syncs</string>
+    <string name="auto_sync_enabled">Automatic playlist sync</string>
+    <string name="auto_sync_enabled_subtitle">Allows background playlist and liked-song download sync</string>
+    <!-- Color themes -->
+    <string name="theme_palette">Color theme</string>
+    <string name="theme_palette_default">GuiltyEars</string>
+    <string name="theme_palette_black">Black</string>
+    <string name="theme_palette_metallic">Metallic</string>
+    <string name="theme_palette_miku">Miku Teal</string>
+    <string name="theme_palette_custom">Custom</string>
+    <string name="custom_theme_hue">Accent hue</string>
+    <!-- Voice search -->
+    <string name="voice_search">Voice search</string>
+    <string name="voice_search_prompt">Speak a song, artist, or album</string>
+    <string name="voice_search_unavailable">Voice search is not available on this device</string>
 </resources>

@@ -2238,8 +2238,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // this ViewModel's scope, so it is cancelled with the screen and
                 // a liked track past the first page still reads as liked.
                 page.likedContinuation?.let { token -> syncLikedMusic(identity, token) }
-                if (page.isEmpty) UiState.Error(text(R.string.library_empty))
-                else UiState.Success(page.copy(likedContinuation = null))
+                // Account playlists must show even when the library feed's
+                // Playlists shelf comes back with only Liked Music / New
+                // playlist tiles: merge the paged user-playlists list in.
+                val merged = runCatching {
+                    val mine = YtMusicRepository.userPlaylists().getOrNull().orEmpty()
+                    if (mine.isEmpty()) page else {
+                        val shelf = page.shelves.firstOrNull {
+                            it.title == YtMusicRepository.PLAYLISTS_SHELF
+                        }
+                        val existingIds = shelf?.items.orEmpty().mapNotNull { it.browseId }.toSet()
+                        val extra = mine.filter { it.browseId !in existingIds }.map {
+                            ShelfItem(it.title, it.subtitle, it.thumbnailUrl, null, it.browseId)
+                        }
+                        if (extra.isEmpty()) page else {
+                            val items = shelf?.items.orEmpty() + extra
+                            val shelves = if (shelf == null) {
+                                listOf(HomeShelf(YtMusicRepository.PLAYLISTS_SHELF, items)) + page.shelves
+                            } else {
+                                page.shelves.map { if (it === shelf) shelf.copy(items = items) else it }
+                            }
+                            page.copy(shelves = shelves)
+                        }
+                    }
+                }.getOrDefault(page)
+                if (merged.isEmpty) UiState.Error(text(R.string.library_empty))
+                else UiState.Success(merged.copy(likedContinuation = null))
             },
             onFailure = { UiState.Error(it.friendly()) },
         )

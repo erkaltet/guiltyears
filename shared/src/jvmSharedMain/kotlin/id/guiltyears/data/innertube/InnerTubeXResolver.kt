@@ -106,7 +106,7 @@ object InnerTubeXResolver {
             delay(delayMs)
             val start = MonotonicClock.nowMs()
             runCatching {
-                innerTube.cookie = Innertube.cookie
+                innerTube.cookie = Innertube.effectiveCookie
                 innerTube.visitorData = Innertube.ensureVisitorData()
                 innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
                 extractor.prewarm()
@@ -239,7 +239,7 @@ object InnerTubeXResolver {
         uploaded: Boolean = false,
         premium: Boolean = false,
     ): Extracted? {
-        innerTube.cookie = Innertube.cookie
+        innerTube.cookie = Innertube.effectiveCookie
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
         // Premium's rung is ~256kbps; a ceiling under that couldn't keep it.
@@ -315,7 +315,7 @@ object InnerTubeXResolver {
         skipClients: Set<String> = emptySet(),
         ageRestricted: Boolean = false,
     ): VideoStream? {
-        innerTube.cookie = Innertube.cookie
+        innerTube.cookie = Innertube.effectiveCookie
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
         val stream = extractor.extract(

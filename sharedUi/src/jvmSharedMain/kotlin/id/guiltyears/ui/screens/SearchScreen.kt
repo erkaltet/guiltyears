@@ -169,6 +169,7 @@ fun SearchScreen(
      * about the results, and the switcher would just push them down.
      */
     sourceSwitcher: (@Composable () -> Unit)? = null,
+    onVoiceSearch: (() -> Unit)? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -228,6 +229,7 @@ fun SearchScreen(
                     } else {
                         stringResource(Res.string.search_hint)
                     },
+                    onVoiceSearch = onVoiceSearch,
                     modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 4.dp),
                 )
             }

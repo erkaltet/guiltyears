@@ -3,7 +3,17 @@ package id.guiltyears.ui.screens
 import id.guiltyears.ui.icons.GuiltyEarsIcons
 import id.guiltyears.ui.icons.SfIcons
 import id.guiltyears.wear.WatchInstaller
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.VpnKey
+import id.guiltyears.data.settings.AppThemePalette
+import id.guiltyears.data.settings.PrivacyUnlockMethod
 import androidx.annotation.StringRes
 import android.content.Intent
 import android.media.AudioFormat
@@ -281,7 +291,55 @@ fun SettingsScreen(
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
+    val themePalette by AppSettings.themePalette.collectAsStateWithLifecycle()
+    val customThemeColor by AppSettings.customThemeColor.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
+    val incognitoMode by AppSettings.incognitoMode.collectAsStateWithLifecycle()
+    val hidePrivatePlaylists by AppSettings.hidePrivatePlaylists.collectAsStateWithLifecycle()
+    val privatePlaylists by AppSettings.privatePlaylists.collectAsStateWithLifecycle()
+    val privacyUnlockMethod by AppSettings.privacyUnlockMethod.collectAsStateWithLifecycle()
+    val privacyPinHash by AppSettings.privacyPinHash.collectAsStateWithLifecycle()
+    val autoBackupEnabled by AppSettings.autoBackupEnabled.collectAsStateWithLifecycle()
+    val autoSyncEnabled by AppSettings.autoSyncEnabled.collectAsStateWithLifecycle()
+    var showSetPinDialog by remember { mutableStateOf(false) }
+    var showVerifyPinDialog by remember { mutableStateOf(false) }
+    var pendingPrivacyAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val deviceCredentialLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            pendingPrivacyAction?.invoke()
+        }
+        pendingPrivacyAction = null
+    }
+    fun requirePrivacyUnlock(onUnlocked: () -> Unit) {
+        when (privacyUnlockMethod) {
+            PrivacyUnlockMethod.NONE -> onUnlocked()
+            PrivacyUnlockMethod.PIN -> {
+                if (privacyPinHash.isEmpty()) {
+                    onUnlocked()
+                } else {
+                    pendingPrivacyAction = onUnlocked
+                    showVerifyPinDialog = true
+                }
+            }
+            PrivacyUnlockMethod.BIOMETRIC -> {
+                val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                @Suppress("DEPRECATION")
+                val intent = km?.createConfirmDeviceCredentialIntent(
+                    context.getString(R.string.privacy_unlock_title),
+                    context.getString(R.string.privacy_unlock_prompt),
+                )
+                if (intent != null) {
+                    pendingPrivacyAction = onUnlocked
+                    deviceCredentialLauncher.launch(intent)
+                } else {
+                    Toast.makeText(context, context.getString(R.string.privacy_device_lock_unavailable), Toast.LENGTH_SHORT).show()
+                    onUnlocked()
+                }
+            }
+        }
+    }
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
     val outputPcmMode by AppSettings.outputPcmMode.collectAsStateWithLifecycle()
     val preferUsbDac by AppSettings.preferUsbDac.collectAsStateWithLifecycle()
@@ -1214,6 +1272,125 @@ fun SettingsScreen(
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
+            val paletteTitle = stringResource(R.string.theme_palette)
+            row(paletteTitle, "black", "metallic", "miku", "teal", "custom", "color", "accent") {
+                SettingsRow(
+                    icon = Icons.Rounded.Palette,
+                    title = paletteTitle,
+                    value = themePalette.localizedLabel(),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(start = ROW_INSET, end = ROW_INSET, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppThemePalette.entries.forEach { option ->
+                        val selected = option == themePalette
+                        val swatchColor = when (option) {
+                            AppThemePalette.DEFAULT -> Color(0xFFE91E8C)
+                            AppThemePalette.BLACK -> Color(0xFF000000)
+                            AppThemePalette.METALLIC -> Color(0xFF8EA0B8)
+                            AppThemePalette.MIKU_TEAL -> Color(0xFF39C5BB)
+                            AppThemePalette.CUSTOM -> Color(customThemeColor)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    shape = RoundedCornerShape(20.dp),
+                                )
+                                .clickable { AppSettings.setThemePalette(option) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = option.localizedLabel(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+                if (themePalette == AppThemePalette.CUSTOM) {
+                    val presetSwatches = remember {
+                        listOf(
+                            0xFFE91E8C.toInt(),
+                            0xFF39C5BB.toInt(),
+                            0xFF7C4DFF.toInt(),
+                            0xFFFF6D00.toInt(),
+                            0xFF00C853.toInt(),
+                            0xFF2979FF.toInt(),
+                            0xFFFF1744.toInt(),
+                            0xFFFFD600.toInt(),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = ROW_INSET, end = ROW_INSET, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        presetSwatches.forEach { argb ->
+                            val isChosen = customThemeColor == argb
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(argb))
+                                    .border(
+                                        width = if (isChosen) 2.5.dp else 1.dp,
+                                        color = if (isChosen) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.35f),
+                                        shape = CircleShape,
+                                    )
+                                    .clickable { AppSettings.setCustomThemeColor(argb) },
+                            )
+                        }
+                    }
+                    val currentHue = remember(customThemeColor) {
+                        val hsv = FloatArray(3)
+                        android.graphics.Color.colorToHSV(customThemeColor, hsv)
+                        hsv[0]
+                    }
+                    Column(
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.custom_theme_hue),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Slider(
+                            value = currentHue,
+                            onValueChange = { hue ->
+                                val argb = android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.78f, 0.92f))
+                                AppSettings.setCustomThemeColor(argb)
+                            },
+                            valueRange = 0f..360f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color(customThemeColor),
+                                activeTrackColor = Color(customThemeColor),
+                            ),
+                        )
+                    }
+                }
+            }
             val fontTitle = stringResource(R.string.font)
             row(fontTitle, "typeface", "sf pro", "legacy") {
                 SettingsRow(
@@ -1568,56 +1745,84 @@ fun SettingsScreen(
             }
         }
 
-        if (shows(SettingsCategory.PERFORMANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.performance)) {
-            val highPerformanceModeTitle = stringResource(R.string.high_performance_mode)
-            row(highPerformanceModeTitle, "frame rate", "refresh rate", "hz", "battery", "smooth") {
+        if (shows(SettingsCategory.PRIVACY)) SearchableSettingsGroup(search, header = stringResource(R.string.privacy)) {
+            val incognitoTitle = stringResource(R.string.incognito_mode)
+            row(incognitoTitle, "private", "history", "anonymous", "signed out") {
                 SettingsRow(
-                    icon = SfIcons.Performance,
-                    title = highPerformanceModeTitle,
-                    subtitle = if (highPerformanceMode) {
-                        stringResource(R.string.high_performance_active, selectedPerformanceRefreshRate)
-                    } else {
-                        stringResource(R.string.high_performance_subtitle)
-                    },
+                    icon = Icons.Rounded.VisibilityOff,
+                    title = incognitoTitle,
+                    subtitle = stringResource(R.string.incognito_mode_subtitle),
                     trailing = {
                         IosSwitch(
-                            checked = highPerformanceMode,
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    showPerformanceWarning = true
+                            checked = incognitoMode,
+                            onCheckedChange = AppSettings::setIncognitoMode,
+                        )
+                    },
+                    onClick = { AppSettings.setIncognitoMode(!incognitoMode) },
+                )
+            }
+            val hidePrivateTitle = stringResource(R.string.hide_private_playlists)
+            row(hidePrivateTitle, "private", "playlist", "hide", "library", "lock") {
+                SettingsRow(
+                    icon = Icons.Rounded.Lock,
+                    title = hidePrivateTitle,
+                    subtitle = stringResource(R.string.hide_private_playlists_subtitle, privatePlaylists.size),
+                    trailing = {
+                        IosSwitch(
+                            checked = hidePrivatePlaylists,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    AppSettings.setHidePrivatePlaylists(true)
                                 } else {
-                                    AppSettings.setHighPerformanceMode(false)
+                                    requirePrivacyUnlock { AppSettings.setHidePrivatePlaylists(false) }
                                 }
                             },
                         )
                     },
                     onClick = {
-                        if (highPerformanceMode) {
-                            AppSettings.setHighPerformanceMode(false)
+                        if (!hidePrivatePlaylists) {
+                            AppSettings.setHidePrivatePlaylists(true)
                         } else {
-                            showPerformanceWarning = true
+                            requirePrivacyUnlock { AppSettings.setHidePrivatePlaylists(false) }
                         }
                     },
                 )
             }
-            if (highPerformanceMode) {
-                val refreshRateTitle = stringResource(R.string.refresh_rate)
-                row(refreshRateTitle, "hz", "frame rate") {
+            val unlockMethodTitle = stringResource(R.string.privacy_unlock_method)
+            row(unlockMethodTitle, "pin", "fingerprint", "biometric", "lock", "unlock") {
+                SettingsRow(
+                    icon = Icons.Rounded.VpnKey,
+                    title = unlockMethodTitle,
+                    value = privacyUnlockMethod.localizedLabel(),
+                )
+                SegmentedControl(
+                    options = listOf(
+                        stringResource(R.string.privacy_unlock_none),
+                        stringResource(R.string.privacy_unlock_pin),
+                        stringResource(R.string.privacy_unlock_biometric),
+                    ),
+                    selectedIndex = PrivacyUnlockMethod.entries.indexOf(privacyUnlockMethod),
+                    onSelect = { idx ->
+                        val chosen = PrivacyUnlockMethod.entries[idx]
+                        AppSettings.setPrivacyUnlockMethod(chosen)
+                        if (chosen == PrivacyUnlockMethod.PIN && privacyPinHash.isEmpty()) {
+                            showSetPinDialog = true
+                        }
+                    },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+            }
+            if (privacyUnlockMethod == PrivacyUnlockMethod.PIN) {
+                val pinTitle = stringResource(if (privacyPinHash.isEmpty()) R.string.privacy_set_pin else R.string.privacy_change_pin)
+                row(pinTitle, "pin", "passcode", "password") {
                     SettingsRow(
-                        icon = SfIcons.FrameRate,
-                        title = refreshRateTitle,
-                    )
-                    SegmentedControl(
-                        options = supportedRefreshRates.map { "$it Hz" },
-                        selectedIndex = supportedRefreshRates.indexOf(selectedPerformanceRefreshRate),
-                        onSelect = { index ->
-                            AppSettings.setPerformanceRefreshRate(supportedRefreshRates[index])
-                        },
-                        modifier = Modifier.padding(
-                            start = TEXT_INSET,
-                            end = ROW_INSET,
-                            bottom = 14.dp,
+                        icon = Icons.Rounded.VpnKey,
+                        title = pinTitle,
+                        subtitle = stringResource(
+                            if (privacyPinHash.isEmpty()) R.string.privacy_pin_unset_subtitle
+                            else R.string.privacy_pin_set_subtitle,
                         ),
+                        onClick = { showSetPinDialog = true },
                     )
                 }
             }
@@ -1812,11 +2017,93 @@ fun SettingsScreen(
             row(driveBackupTitle, "backup", "restore", "google", "drive", "cloud") {
                 DriveBackupSettingsRow(title = driveBackupTitle, onClick = onDriveBackup)
             }
+            val autoBackupTitle = stringResource(R.string.auto_backup_enabled)
+            row(autoBackupTitle, "backup", "drive", "schedule", "automatic") {
+                SettingsRow(
+                    icon = Icons.Rounded.Backup,
+                    title = autoBackupTitle,
+                    subtitle = stringResource(R.string.auto_backup_enabled_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = autoBackupEnabled,
+                            onCheckedChange = AppSettings::setAutoBackupEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setAutoBackupEnabled(!autoBackupEnabled) },
+                )
+            }
+            val autoSyncTitle = stringResource(R.string.auto_sync_enabled)
+            row(autoSyncTitle, "sync", "playlist", "schedule", "automatic") {
+                SettingsRow(
+                    icon = Icons.Rounded.Sync,
+                    title = autoSyncTitle,
+                    subtitle = stringResource(R.string.auto_sync_enabled_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = autoSyncEnabled,
+                            onCheckedChange = AppSettings::setAutoSyncEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setAutoSyncEnabled(!autoSyncEnabled) },
+                )
+            }
         }
 
         // No footer: it only restated the stop-on-close row's own subtitle,
         // which sits four rows above it and says the same thing in fewer words.
         if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
+            val highPerformanceModeTitle = stringResource(R.string.high_performance_mode)
+            row(highPerformanceModeTitle, "performance", "frame rate", "refresh rate", "hz", "battery", "smooth") {
+                SettingsRow(
+                    icon = SfIcons.Performance,
+                    title = highPerformanceModeTitle,
+                    subtitle = if (highPerformanceMode) {
+                        stringResource(R.string.high_performance_active, selectedPerformanceRefreshRate)
+                    } else {
+                        stringResource(R.string.high_performance_subtitle)
+                    },
+                    trailing = {
+                        IosSwitch(
+                            checked = highPerformanceMode,
+                            onCheckedChange = { enabled ->
+                                if (enabled) {
+                                    showPerformanceWarning = true
+                                } else {
+                                    AppSettings.setHighPerformanceMode(false)
+                                }
+                            },
+                        )
+                    },
+                    onClick = {
+                        if (highPerformanceMode) {
+                            AppSettings.setHighPerformanceMode(false)
+                        } else {
+                            showPerformanceWarning = true
+                        }
+                    },
+                )
+            }
+            if (highPerformanceMode) {
+                val refreshRateTitle = stringResource(R.string.refresh_rate)
+                row(refreshRateTitle, "performance", "hz", "frame rate") {
+                    SettingsRow(
+                        icon = SfIcons.FrameRate,
+                        title = refreshRateTitle,
+                    )
+                    SegmentedControl(
+                        options = supportedRefreshRates.map { "$it Hz" },
+                        selectedIndex = supportedRefreshRates.indexOf(selectedPerformanceRefreshRate),
+                        onSelect = { index ->
+                            AppSettings.setPerformanceRefreshRate(supportedRefreshRates[index])
+                        },
+                        modifier = Modifier.padding(
+                            start = TEXT_INSET,
+                            end = ROW_INSET,
+                            bottom = 14.dp,
+                        ),
+                    )
+                }
+            }
             val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
             row(playNextOnSwipeTitle, "swipe", "queue") {
                 SettingsRow(
@@ -2108,6 +2395,92 @@ fun SettingsScreen(
                 .padding(top = 24.dp, bottom = 8.dp),
         )
         }
+    }
+
+    if (showSetPinDialog) {
+        var pinInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showSetPinDialog = false },
+            title = { Text(stringResource(if (privacyPinHash.isEmpty()) R.string.privacy_set_pin else R.string.privacy_change_pin)) },
+            text = {
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { if (it.length <= 12 && it.all(Char::isDigit)) pinInput = it },
+                    label = { Text(stringResource(R.string.privacy_new_pin)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = pinInput.length >= 4,
+                    onClick = {
+                        AppSettings.setPrivacyPin(pinInput)
+                        showSetPinDialog = false
+                    },
+                ) { Text(stringResource(R.string.done)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSetPinDialog = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (showVerifyPinDialog) {
+        var pinInput by remember { mutableStateOf("") }
+        var pinError by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = {
+                showVerifyPinDialog = false
+                pendingPrivacyAction = null
+            },
+            title = { Text(stringResource(R.string.privacy_unlock_title)) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = {
+                            if (it.length <= 12 && it.all(Char::isDigit)) {
+                                pinInput = it
+                                pinError = false
+                            }
+                        },
+                        label = { Text(stringResource(R.string.privacy_enter_pin)) },
+                        isError = pinError,
+                        singleLine = true,
+                    )
+                    if (pinError) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.privacy_wrong_pin),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = pinInput.isNotEmpty(),
+                    onClick = {
+                        if (AppSettings.verifyPrivacyPin(pinInput)) {
+                            showVerifyPinDialog = false
+                            pendingPrivacyAction?.invoke()
+                            pendingPrivacyAction = null
+                        } else {
+                            pinError = true
+                        }
+                    },
+                ) { Text(stringResource(R.string.done)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showVerifyPinDialog = false
+                        pendingPrivacyAction = null
+                    },
+                ) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 
     // Everything in the Cached songs folder goes with it, so say so first.
@@ -3125,7 +3498,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     PLAYBACK(R.string.playback),
     DOWNLOADS(R.string.downloads),
     CONTENT_PREFERENCES(R.string.content_preferences),
-    PERFORMANCE(R.string.performance),
+    PRIVACY(R.string.privacy),
     LOCAL_MUSIC(R.string.local_music),
     STORAGE(R.string.storage),
     NETWORK(R.string.network),
@@ -3140,7 +3513,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             PLAYBACK -> SfIcons.PlayCircle
             CONTENT_PREFERENCES -> SfIcons.Video
             APPEARANCE -> SfIcons.Appearance
-            PERFORMANCE -> SfIcons.Performance
+            PRIVACY -> Icons.Rounded.Lock
             LOCAL_MUSIC -> SfIcons.LibraryMusic
             STORAGE -> SfIcons.Storage
             NETWORK -> SfIcons.Dns
@@ -3148,6 +3521,22 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             MISCELLANEOUS -> SfIcons.Miscellaneous
             LANGUAGE -> SfIcons.Language
         }
+}
+
+@Composable
+private fun AppThemePalette.localizedLabel(): String = when (this) {
+    AppThemePalette.DEFAULT -> stringResource(R.string.theme_palette_default)
+    AppThemePalette.BLACK -> stringResource(R.string.theme_palette_black)
+    AppThemePalette.METALLIC -> stringResource(R.string.theme_palette_metallic)
+    AppThemePalette.MIKU_TEAL -> stringResource(R.string.theme_palette_miku)
+    AppThemePalette.CUSTOM -> stringResource(R.string.theme_palette_custom)
+}
+
+@Composable
+private fun PrivacyUnlockMethod.localizedLabel(): String = when (this) {
+    PrivacyUnlockMethod.NONE -> stringResource(R.string.privacy_unlock_none)
+    PrivacyUnlockMethod.PIN -> stringResource(R.string.privacy_unlock_pin)
+    PrivacyUnlockMethod.BIOMETRIC -> stringResource(R.string.privacy_unlock_biometric)
 }
 
 /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
