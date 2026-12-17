@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/guiltyears-icon-source.webp" alt="GuiltyEars icon" width="160">
+  <img src="docs/assets/guiltyears-icon.webp" alt="GuiltyEars icon" width="160">
 </p>
 
 # GuiltyEars
