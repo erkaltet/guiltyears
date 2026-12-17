@@ -16,7 +16,7 @@ A lightweight Android music player (`id.guiltyears`), forked from
 horned-headphones identity: headphones for the ears, devil horns and tail
 for the guilt, magenta for Mommy.
 
-GuiltyEars streams from YouTube Music out of the box — no Google sign-in,
+GuiltyEars streams from YouTube Music out of the box with no Google sign-in,
 no manual endpoint or API-key setup. Search, browse, and playback run on
 an anonymously minted visitor session. Signing in is optional and only
 adds personalization (your playlists, likes, and history).
