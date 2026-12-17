@@ -1,21 +1,62 @@
 # GuiltyEars
 
-Android music player (`id.guiltyears`) with a horned-headphones identity:
-headphones for the ears, devil horns and tail for the guilt, magenta for Mommy.
+A lightweight Android music player (`id.guiltyears`) with a
+horned-headphones identity: headphones for the ears, devil horns and tail
+for the guilt, magenta for Mommy.
 
-YouTube works anonymously out of the box: search, browse, and streaming use
-an anonymously minted visitor session, with no Google sign-in and no manual
-endpoint/API-key configuration. Google sign-in is optional, for
-personalization only.
+GuiltyEars streams from YouTube Music out of the box — no Google sign-in,
+no manual endpoint or API-key setup. Search, browse, and playback run on
+an anonymously minted visitor session. Signing in is optional and only
+adds personalization (your playlists, likes, and history).
+
+The priority is how light it feels on the phone: smooth scrolling and low
+CPU/GPU use while playing, even if the APK itself is not small.
+
+## Features
+
+- **Anonymous YouTube Music** — search, browse, and stream without an
+  account; optional Google sign-in for personalization.
+- **Music-only Library** — your saved music playlists, without regular
+  YouTube video playlists mixed in.
+- **Synced lyrics** — line-synced LRC lyrics, with translation support.
+- **Downloads and offline playback** — save tracks and playlists for
+  offline listening, with an audio cache for streamed songs.
+- **Playback tools** — queue with shuffle, crossfade, equalizer, sleep
+  timer with fade-out, and autoplay.
+- **Local music** — play audio files from folders on the device alongside
+  streamed tracks.
+- **Spotify import** — bring your Spotify playlists in (import only;
+  playback still comes from YouTube).
+- **Scrobbling** — optional Last.fm and ListenBrainz scrobbling.
+- **Discord presence** — optional, shows what you are listening to.
+- **Home-screen widget and Quick Settings tile** for playback control.
+- **Fast start** — a short logo splash (~0.9 s) and straight into the app.
+
+Features that need an account (Google, Spotify, Last.fm, ListenBrainz,
+Discord) are all optional; the player works without any of them.
+
+## Screenshots
+
+<!-- Drop the files into docs/screenshots/ and uncomment the table below.
+     Expected files: home.png, player.png, library.png, lyrics.png
+
+| Home | Player | Library | Lyrics |
+| --- | --- | --- | --- |
+| ![Home](docs/screenshots/home.png) | ![Player](docs/screenshots/player.png) | ![Library](docs/screenshots/library.png) | ![Lyrics](docs/screenshots/lyrics.png) |
+
+-->
+
+_Screenshots coming soon._
 
 ## Rust core
 
 `core/` is the GuiltyEars Rust core (text, queue, lyrics, InnerTube search
-parsing, cache, scrobble, transition, audio helpers behind a JSON FFI).
-Prebuilt `libguiltyears_core.so` per ABI ships in
+parsing, cache, scrobble, transition, and audio helpers behind a JSON
+FFI). Prebuilt `libguiltyears_core.so` per ABI ships in
 `app/src/main/jniLibs/<abi>/`, bridged by `id.guiltyears.CoreBridge`
-(`app/src/main/cpp/guiltyears_jni_bridge.cpp`). Queue shuffle, LRC lyrics parsing and InnerTube search-page parsing run
-through it, each with the Kotlin path as fallback.
+(`app/src/main/cpp/guiltyears_jni_bridge.cpp`). Queue shuffle, LRC lyrics
+parsing, and InnerTube search-page parsing run through it, each with the
+Kotlin path as fallback.
 
 ## Build
 
@@ -26,3 +67,10 @@ through it, each with the Kotlin path as fallback.
   arm64-v8a is the one for most current phones.
 - Debug build: `./gradlew :app:assembleProdDebug`
 
+Release signing uses a private keystore that is not part of this
+repository; debug and benchmark builds are debug-signed.
+
+## Status
+
+GuiltyEars is under active development and the repository is private for
+now. Expect rough edges; features and UI are still changing.
