@@ -74,3 +74,13 @@ repository; debug and benchmark builds are debug-signed.
 
 GuiltyEars is under active development and the repository is private for
 now. Expect rough edges; features and UI are still changing.
+
+## License
+
+GuiltyEars is free software licensed under the
+[GNU General Public License v3.0](LICENSE).
+
+GuiltyEars is based on [BitChord](https://github.com/kushagrasinghx/BitChord),
+which is also licensed under GPL-3.0, with modifications for GuiltyEars'
+identity, performance, and feature set. Third-party libraries keep their
+own licenses.
