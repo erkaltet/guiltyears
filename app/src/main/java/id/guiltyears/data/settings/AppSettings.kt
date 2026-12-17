@@ -764,7 +764,7 @@ object AppSettings {
      * [PlayerTheme.DEFAULT] because that is the look people asked to have back,
      * and because the alternatives each give something up: see
      * [ArtworkMesh][id.guiltyears.ui.player.ArtworkMesh] for what
-     * [PlayerTheme.LEGACY]'s quantiser does to a cover that is nine-tenths black
+     * the old legacy quantiser does to a cover that is nine-tenths black
      * with a red stripe (a red screen), and
      * [ArtworkMeshBackdrop][id.guiltyears.ui.player.ArtworkMeshBackdrop] for
      * its cost (blobs that drift are a full-screen blur redrawn while they move,
@@ -1390,12 +1390,11 @@ object AppSettings {
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
         fullBleedDetailArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_DETAIL_ARTWORK, false)
         showTotalDuration.value = prefs.getBoolean(KEY_SHOW_TOTAL_DURATION, false)
-        // The old legacy mesh switch answers until a theme has been picked.
+        // A stored LEGACY (the removed BitChord-era theme) no longer
+        // resolves and lands on DEFAULT, like any unknown value.
         playerTheme.value = runCatching {
             PlayerTheme.valueOf(prefs.getString(KEY_PLAYER_THEME, null).orEmpty())
-        }.getOrElse {
-            if (prefs.getBoolean(KEY_LEGACY_MESH_GRADIENT, false)) PlayerTheme.LEGACY else PlayerTheme.DEFAULT
-        }
+        }.getOrDefault(PlayerTheme.DEFAULT)
         lastPlayerScreen.value = runCatching {
             LastPlayerScreen.valueOf(
                 prefs.getString(KEY_LAST_PLAYER_SCREEN, null) ?: LastPlayerScreen.MAIN.name,

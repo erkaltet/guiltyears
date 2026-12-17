@@ -43,10 +43,8 @@ import id.guiltyears.R
 import id.guiltyears.sharedui.resources.Res
 import id.guiltyears.sharedui.resources.ic_google_g
 import id.guiltyears.sharedui.resources.ic_logo
-import id.guiltyears.ui.player.MESH_CYCLE_MILLIS
 import id.guiltyears.ui.player.MeshGradientBackground
 import id.guiltyears.ui.player.MeshPalette
-import id.guiltyears.ui.player.cyclingMeshPalette
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -75,7 +73,9 @@ fun OnboardingScreen(
         if (signedIn) onFinish()
     }
 
-    val palette = cyclingMeshPalette(GuiltyEarsPalettes)
+    // Static palette: the cycling palette + continuous full-screen blur
+    // re-drew every frame and read as flickering behind the sign-in page.
+    val palette = GuiltyEarsPalettes.first()
 
     Box(
         modifier
@@ -85,9 +85,8 @@ fun OnboardingScreen(
         MeshGradientBackground(
             palette = palette,
             trackKey = "onboarding",
-            continuous = true,
-            driftMillis = 6_000,
-            colorFadeMillis = MESH_CYCLE_MILLIS,
+            continuous = false,
+            animated = false,
         )
         // The mesh carries its own light scrim for a player's controls; two
         // full-width buttons and a paragraph want the foot of it a shade deeper.

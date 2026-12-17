@@ -1727,40 +1727,65 @@ private fun GuiltyEarsMoodArtwork(mood: TopPickMood, modifier: Modifier = Modifi
             cornerRadius = CornerRadius(cupW * 0.45f, cupW * 0.45f),
         )
 
-        // Stylized GuiltyEars devil horns perched on the headband
+        // Devil horns grown out of the headband: same white as the band,
+        // bases sunk into the arc so they read as one silhouette, not
+        // stickers pasted over it. The band arc at this x sits near
+        // cy - bandRadius * 0.92, so the horn roots start below that line
+        // and the band stroke covers the join.
+        val hornColor = Color.White.copy(alpha = 0.94f)
         val leftHorn = Path().apply {
-            moveTo(cx - w * 0.17f, cy - h * 0.19f)
-            quadraticTo(cx - w * 0.27f, cy - h * 0.34f, cx - w * 0.21f, cy - h * 0.40f)
-            quadraticTo(cx - w * 0.11f, cy - h * 0.31f, cx - w * 0.08f, cy - h * 0.24f)
+            moveTo(cx - w * 0.205f, cy - h * 0.155f)
+            quadraticTo(cx - w * 0.285f, cy - h * 0.315f, cx - w * 0.225f, cy - h * 0.415f)
+            quadraticTo(cx - w * 0.135f, cy - h * 0.315f, cx - w * 0.095f, cy - h * 0.205f)
+            quadraticTo(cx - w * 0.155f, cy - h * 0.175f, cx - w * 0.205f, cy - h * 0.155f)
             close()
         }
         val rightHorn = Path().apply {
-            moveTo(cx + w * 0.17f, cy - h * 0.19f)
-            quadraticTo(cx + w * 0.27f, cy - h * 0.34f, cx + w * 0.21f, cy - h * 0.40f)
-            quadraticTo(cx + w * 0.11f, cy - h * 0.31f, cx + w * 0.08f, cy - h * 0.24f)
+            moveTo(cx + w * 0.205f, cy - h * 0.155f)
+            quadraticTo(cx + w * 0.285f, cy - h * 0.315f, cx + w * 0.225f, cy - h * 0.415f)
+            quadraticTo(cx + w * 0.135f, cy - h * 0.315f, cx + w * 0.095f, cy - h * 0.205f)
+            quadraticTo(cx + w * 0.155f, cy - h * 0.175f, cx + w * 0.205f, cy - h * 0.155f)
             close()
         }
-        drawPath(leftHorn, color = palette.third.copy(alpha = 0.95f))
-        drawPath(rightHorn, color = palette.third.copy(alpha = 0.95f))
+        drawPath(leftHorn, color = hornColor)
+        drawPath(rightHorn, color = hornColor)
+        // Re-stroke the band over the horn roots so the join is covered.
+        drawArc(
+            color = Color.White.copy(alpha = 0.92f),
+            startAngle = 195f,
+            sweepAngle = 150f,
+            useCenter = false,
+            topLeft = Offset(cx - bandRadius, cy - bandRadius * 1.05f),
+            size = Size(bandRadius * 2f, bandRadius * 2f),
+            style = bandStroke,
+        )
 
-        // Pointed devil-tail flourish curving across the lower-right corner
+        // Devil-tail cable: it is the headphone cable, so it leaves the
+        // bottom of the right earcup and only then curls into the arrow.
+        val cableStart = Offset(cx + bandRadius - cupW * 0.15f, cupY + cupH * 0.92f)
         val tailStem = Path().apply {
-            moveTo(cx + w * 0.02f, cy + h * 0.24f)
+            moveTo(cableStart.x, cableStart.y)
             cubicTo(
-                cx + w * 0.18f, cy + h * 0.36f,
-                cx + w * 0.30f, cy + h * 0.20f,
-                cx + w * 0.36f, cy + h * 0.27f,
+                cx + w * 0.30f, cy + h * 0.30f,
+                cx + w * 0.10f, cy + h * 0.38f,
+                cx + w * 0.24f, cy + h * 0.34f,
+            )
+            cubicTo(
+                cx + w * 0.33f, cy + h * 0.31f,
+                cx + w * 0.34f, cy + h * 0.25f,
+                cx + w * 0.38f, cy + h * 0.26f,
             )
         }
         drawPath(
             path = tailStem,
-            color = palette.third.copy(alpha = 0.9f),
+            color = palette.third.copy(alpha = 0.95f),
             style = Stroke(width = w * 0.032f, cap = StrokeCap.Round),
         )
+        // Arrow tip seated on the cable's end point.
         val tailTip = Path().apply {
-            moveTo(cx + w * 0.43f, cy + h * 0.30f)
-            lineTo(cx + w * 0.32f, cy + h * 0.21f)
-            lineTo(cx + w * 0.34f, cy + h * 0.33f)
+            moveTo(cx + w * 0.455f, cy + h * 0.235f)
+            lineTo(cx + w * 0.345f, cy + h * 0.195f)
+            lineTo(cx + w * 0.365f, cy + h * 0.325f)
             close()
         }
         drawPath(tailTip, color = palette.third.copy(alpha = 0.95f))

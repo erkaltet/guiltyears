@@ -744,4 +744,84 @@ class SearchPagingTest {
 
         assertEquals(listOf("PLROAD"), playlists.map { it.playlistId })
     }
+
+    @Test
+    fun `web aggregation playlists are read from both renderer vintages`() {
+        // youtube.com's FEplaylist_aggregation: older pages carry
+        // playlistRenderer, newer ones lockupViewModel. A YouTube-made
+        // playlist missing from every Music feed is listed here.
+        val json = """
+        {
+          "contents": [
+            { "playlistRenderer": {
+                "playlistId": "PLVOLTAGE",
+                "title": { "runs": [{ "text": "Project Voltage" }] },
+                "videoCountText": { "runs": [{ "text": "9 videos" }] }
+            } },
+            { "lockupViewModel": {
+                "contentId": "PLDISCO",
+                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                "metadata": { "lockupMetadataViewModel": {
+                    "title": { "content": "Some songs I discovered" },
+                    "metadata": { "contentMetadataViewModel": { "metadataRows": [
+                        { "metadataParts": [{ "text": { "content": "236 videos" } }] }
+                    ] } }
+                } }
+            } },
+            { "lockupViewModel": {
+                "contentId": "dQw4w9WgXcQ",
+                "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+                "metadata": { "lockupMetadataViewModel": {
+                    "title": { "content": "Not a playlist" }
+                } }
+            } }
+          ]
+        }
+        """.trimIndent()
+
+        val items = InnertubeParser.parseWebPlaylists(Json.parseToJsonElement(json).jsonObject)
+
+        assertEquals(listOf("VLPLVOLTAGE", "VLPLDISCO"), items.map { it.browseId })
+        assertEquals("Project Voltage", items.first().title)
+    }
+
+    @Test
+    fun `landing playlist shelf carries its more endpoint`() {
+        // The landing page previews a few playlists; the shelf header's
+        // endpoint is the full list and must survive parsing.
+        val json = """
+        {
+          "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [{
+            "tabRenderer": { "content": { "sectionListRenderer": { "contents": [{
+              "musicCarouselShelfRenderer": {
+                "header": { "musicCarouselShelfBasicHeaderRenderer": {
+                    "title": { "runs": [{ "text": "Playlists" }] },
+                    "moreContentButton": { "buttonRenderer": {
+                        "navigationEndpoint": { "browseEndpoint": {
+                            "browseId": "FEmusic_liked_playlists",
+                            "params": "MOREPARAMS"
+                        } }
+                    } }
+                } },
+                "contents": [{
+                  "musicTwoRowItemRenderer": {
+                    "title": { "runs": [{ "text": "Some songs I discovered" }] },
+                    "subtitle": { "runs": [{ "text": "Playlist" }] },
+                    "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLDISCO" } }
+                  }
+                }]
+              }
+            }] } } }
+          }] } }
+        }
+        """.trimIndent()
+
+        val shelf = InnertubeParser.parseLandingPlaylistShelf(
+            Json.parseToJsonElement(json).jsonObject,
+        )
+
+        assertEquals(listOf("VLPLDISCO"), shelf?.items?.map { it.browseId })
+        assertEquals("FEmusic_liked_playlists", shelf?.moreBrowseId)
+        assertEquals("MOREPARAMS", shelf?.moreParams)
+    }
 }

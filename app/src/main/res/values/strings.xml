@@ -1584,6 +1584,11 @@
     <string name="auto_play_on_bluetooth_connection_subtitle">Resumes playback when Bluetooth headphones or a speaker connect, unless you paused it yourself</string>
     <!-- Privacy -->
     <string name="privacy">Privacy</string>
+    <string name="about">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_maker">Made by</string>
+    <string name="about_credit">Credit</string>
+    <string name="about_credit_bitchord">Built on BitChord, with thanks to its makers.</string>
     <string name="incognito_mode">Incognito mode</string>
     <string name="incognito_mode_subtitle">Stops recording local history and plays or searches anonymously without signing you out</string>
     <string name="hide_private_playlists">Hide private playlists</string>

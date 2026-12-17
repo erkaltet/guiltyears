@@ -362,7 +362,28 @@ object InnertubeParser {
         if (items.isEmpty()) return null
         val shelfTitle = title.ifBlank { "For you" }
         val fromList = contents.firstOrNull().o("musicResponsiveListItemRenderer") != null
-        return HomeShelf(shelfTitle, items, strapline, layout = shelfLayoutFor(shelfTitle, items, fromList))
+        // The header's own endpoint is the full shelf behind this preview
+        // row — the library landing page previews only a few playlists, so
+        // a caller that wants them all follows this rather than trusting
+        // the preview. Same placements the artist page reads.
+        val moreEndpoint = header.o("title").a("runs")?.firstNotNullOfOrNull {
+            it.o("navigationEndpoint").o("browseEndpoint")
+        }
+            ?: header.o("moreContentButton").o("buttonRenderer")
+                .o("navigationEndpoint").o("browseEndpoint")
+            ?: header.o("moreContentButton").o("musicMoreContentButtonRenderer")
+                .o("navigationEndpoint").o("browseEndpoint")
+            ?: header.a("endIcons")?.firstNotNullOfOrNull {
+                it.o("musicNavigationButtonRenderer").o("clickCommand").o("browseEndpoint")
+                    ?: it.o("musicNavigationButtonRenderer").o("navigationEndpoint").o("browseEndpoint")
+            }
+            ?: header.o("navigationEndpoint").o("browseEndpoint")
+        return HomeShelf(
+            shelfTitle, items, strapline,
+            moreBrowseId = moreEndpoint.s("browseId"),
+            moreParams = moreEndpoint.s("params"),
+            layout = shelfLayoutFor(shelfTitle, items, fromList),
+        )
     }
 
     private fun plainShelf(shelf: JsonObject): HomeShelf? {
@@ -704,6 +725,78 @@ object InnertubeParser {
             )
         }
         return LibraryItemPage(out.values.toList(), continuationToken(root))
+    }
+
+    /**
+     * The Playlists shelf of the library landing page, preview items and
+     * the header endpoint that leads to the full list.
+     *
+     * The landing page is a preview: its Playlists row shows only a few
+     * recent playlists. Reading every card on the page (the old backstop)
+     * therefore surfaced whichever playlist happened to be previewed and
+     * silently missed the rest — one account playlist appeared while its
+     * siblings stayed hidden. The shelf is recognised by its cards being
+     * playlists, not by its localised title.
+     */
+    fun parseLandingPlaylistShelf(root: JsonObject): HomeShelf? =
+        parseHome(root)
+            .map { shelf -> shelf to shelf.items.filter { it.browseId?.startsWith("VL") == true } }
+            .filter { (_, playlists) -> playlists.isNotEmpty() }
+            .maxByOrNull { (_, playlists) -> playlists.size }
+            ?.let { (shelf, playlists) -> shelf.copy(items = playlists) }
+
+    /**
+     * Playlists from youtube.com's own aggregation page
+     * (`FEplaylist_aggregation`), as library cards.
+     *
+     * YouTube Music's library feeds only list playlists saved into Music;
+     * a playlist the account made on YouTube itself — billed in videos,
+     * owned by the plain channel — can be absent from every Music feed
+     * while a Music-saved playlist beside it shows. The aggregation page
+     * is the account's full playlist list on YouTube proper, so it is the
+     * source that cannot miss an own playlist. Renderers vary by client
+     * vintage: `playlistRenderer`/`gridPlaylistRenderer` carry a
+     * `playlistId`, newer pages use `lockupViewModel` with a `contentId`.
+     */
+    fun parseWebPlaylists(root: JsonElement): List<ShelfItem> {
+        val out = LinkedHashMap<String, ShelfItem>()
+        fun add(playlistId: String?, title: String, subtitle: String, thumbnail: String?) {
+            val id = playlistId?.takeIf { it.isNotBlank() } ?: return
+            if (title.isBlank()) return
+            // Auto playlists and mixes are not the account's to list.
+            if (NOT_EDITABLE.any { id.startsWith(it) }) return
+            val browseId = if (id.startsWith("VL")) id else "VL$id"
+            out.putIfAbsent(browseId, ShelfItem(title, subtitle, thumbnail, null, browseId))
+        }
+        listOf("playlistRenderer", "gridPlaylistRenderer").forEach { name ->
+            collectRenderers(root, name).forEach { renderer ->
+                add(
+                    renderer.s("playlistId"),
+                    renderer.o("title").runs().ifBlank { renderer.s("title").orEmpty() },
+                    renderer.o("videoCountText").runs()
+                        .ifBlank { renderer.o("shortBylineText").runs() },
+                    renderer.o("thumbnail").a("thumbnails").best()
+                        ?: renderer.a("thumbnails").best(),
+                )
+            }
+        }
+        collectRenderers(root, "lockupViewModel").forEach { lockup ->
+            val contentType = lockup.s("contentType").orEmpty()
+            if ("PLAYLIST" !in contentType) return@forEach
+            val metadata = lockup.o("metadata").o("lockupMetadataViewModel")
+            add(
+                lockup.s("contentId"),
+                metadata.o("title").s("content").orEmpty(),
+                metadata.o("metadata").o("contentMetadataViewModel")
+                    .a("metadataRows")?.firstOrNull()
+                    .a("metadataParts")?.firstOrNull()
+                    .o("text").s("content").orEmpty(),
+                lockup.o("contentImage").o("collectionThumbnailViewModel")
+                    .o("primaryThumbnail").o("thumbnailViewModel").o("image").a("sources").best()
+                    ?: lockup.o("contentImage").o("thumbnailViewModel").o("image").a("sources").best(),
+            )
+        }
+        return out.values.toList()
     }
 
     /**

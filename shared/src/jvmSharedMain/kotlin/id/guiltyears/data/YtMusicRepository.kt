@@ -626,16 +626,11 @@ object YtMusicRepository {
             // see [syncLikedMusic] and MainViewModel's fetchLibrary.
             val liked = async { browseSongs(LIKED_MUSIC).getOrNull() }
             val added = async { runCatching { songsPaged(LIBRARY_SONGS) }.getOrDefault(emptyList()) }
-            // Second source for the Playlists shelf: the library landing
-            // page. FEmusic_liked_playlists alone has come back holding
-            // only Liked Music for accounts whose playlists were made on
-            // YouTube, while the landing shelf still lists them; merging
-            // both (deduped by browse id) costs one parallel request.
-            val landingPlaylists = async {
-                runCatching { libraryItemsPaged(LIBRARY_LANDING) }
-                    .getOrDefault(emptyList())
-                    .filter { it.browseId?.startsWith("VL") == true }
-            }
+            // Extra sources for the Playlists shelf — see
+            // [accountPlaylistsExtra]. The liked-playlists feed alone has
+            // come back holding only Liked Music and one saved playlist
+            // while the account's other playlists stayed hidden.
+            val landingPlaylists = async { accountPlaylistsExtra() }
             val shelves = LIBRARY_FEEDS
                 .map { (title, browseId) ->
                     async {
@@ -1009,6 +1004,59 @@ object YtMusicRepository {
 
     private suspend fun libraryItemsPaged(browseId: String): List<ShelfItem> = itemsPaged(browseId, null)
 
+    /**
+     * Every account playlist the liked-playlists feed might omit, from the
+     * two sources that cannot omit one, merged and deduped by browse id.
+     *
+     * Why three sources exist at all, measured on a real account: the
+     * feed returned Liked Music plus exactly one saved playlist (itself
+     * full of videos, so the old video-filter theory was incomplete),
+     * while the account's YouTube-made playlist never appeared. The
+     * landing page previews only a few playlists, so its shelf's own
+     * header endpoint is followed for the full Music list; and
+     * youtube.com's aggregation page lists every playlist the account
+     * owns on YouTube proper, Music-saved or not. Each source is
+     * best-effort — a failure costs that source, not the shelf — and the
+     * per-source counts are logged so a missing playlist can be traced
+     * to the source that dropped it instead of guessed at.
+     */
+    private suspend fun accountPlaylistsExtra(): List<ShelfItem> = coroutineScope {
+        val landing = async {
+            runCatching {
+                val shelf = InnertubeParser.parseLandingPlaylistShelf(
+                    Innertube.browse(LIBRARY_LANDING),
+                )
+                val preview = shelf?.items.orEmpty()
+                val full = shelf?.moreBrowseId?.let { browseId ->
+                    runCatching { itemsPaged(browseId, shelf.moreParams) }
+                        .getOrDefault(emptyList())
+                        .filter { it.browseId?.startsWith("VL") == true }
+                }.orEmpty()
+                Log.d(
+                    TAG,
+                    "playlists landing: preview=${preview.size} " +
+                        "more=${shelf?.moreBrowseId} full=${full.size}",
+                )
+                preview + full
+            }.onFailure { Log.w(TAG, "playlists landing failed: ${it.message}") }
+                .getOrDefault(emptyList())
+        }
+        val web = async {
+            runCatching {
+                InnertubeParser.parseWebPlaylists(
+                    Innertube.browseWebSigned(WEB_PLAYLIST_AGGREGATION),
+                ).also { Log.d(TAG, "playlists web aggregation: ${it.size}") }
+            }.onFailure { Log.w(TAG, "playlists web aggregation failed: ${it.message}") }
+                .getOrDefault(emptyList())
+        }
+        val out = LinkedHashMap<String, ShelfItem>()
+        (landing.await() + web.await()).forEach { item ->
+            item.browseId?.let { out.putIfAbsent(it, item) }
+        }
+        Log.d(TAG, "playlists extra merged: ${out.size}")
+        out.values.toList()
+    }
+
     const val MAX_PAGES = 10
 
     /**
@@ -1026,6 +1074,9 @@ object YtMusicRepository {
 
     /** Library landing page; its Playlists shelf backstops [LIBRARY_PLAYLISTS]. */
     private const val LIBRARY_LANDING = "FEmusic_library_landing"
+
+    /** youtube.com's own list of every playlist the account owns. */
+    private const val WEB_PLAYLIST_AGGREGATION = "FEplaylist_aggregation"
 
     /**
      * What the playlists shelf is called in a [LibraryPage].
@@ -1104,11 +1155,7 @@ object YtMusicRepository {
             val feed = async { libraryItemsPaged(LIBRARY_PLAYLISTS) }
             // Same landing backstop as library(): a playlist the liked-
             // playlists feed omits should still be addable-to.
-            val landing = async {
-                runCatching { libraryItemsPaged(LIBRARY_LANDING) }
-                    .getOrDefault(emptyList())
-                    .filter { it.browseId?.startsWith("VL") == true }
-            }
+            val landing = async { accountPlaylistsExtra() }
             val items = LinkedHashMap<String, ShelfItem>()
             (feed.await() + landing.await()).forEach { item ->
                 item.browseId?.let { items.putIfAbsent(it, item) }

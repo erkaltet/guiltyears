@@ -2365,6 +2365,33 @@ fun SettingsScreen(
             }
         }
 
+        if (shows(SettingsCategory.ABOUT)) SearchableSettingsGroup(search, header = stringResource(R.string.about)) {
+            val aboutVersionTitle = stringResource(R.string.about_version)
+            row(aboutVersionTitle, "version", "about") {
+                SettingsRow(
+                    icon = SfIcons.Info,
+                    title = aboutVersionTitle,
+                    subtitle = "GuiltyEars $version",
+                )
+            }
+            val aboutMakerTitle = stringResource(R.string.about_maker)
+            row(aboutMakerTitle, "maker", "fide", "about") {
+                SettingsRow(
+                    icon = SfIcons.Appearance,
+                    title = aboutMakerTitle,
+                    subtitle = "Fide",
+                )
+            }
+            val aboutCreditTitle = stringResource(R.string.about_credit)
+            row(aboutCreditTitle, "credit", "bitchord", "about") {
+                SettingsRow(
+                    icon = SfIcons.LibraryMusic,
+                    title = aboutCreditTitle,
+                    subtitle = stringResource(R.string.about_credit_bitchord),
+                )
+            }
+        }
+
         // Read after every group above has had its turn at the query, which is
         // what makes this an accurate "nothing here" rather than a guess.
         if (searching && !search.anyMatch) {
@@ -2687,7 +2714,6 @@ private fun ThemeMode.localizedLabel(): String = stringResource(
 private fun PlayerTheme.localizedLabel(): String = stringResource(
     when (this) {
         PlayerTheme.DEFAULT -> R.string.player_theme_default
-        PlayerTheme.LEGACY -> R.string.player_theme_legacy
         PlayerTheme.SIMPLE -> R.string.player_theme_simple
     },
 )
@@ -2696,7 +2722,6 @@ private fun PlayerTheme.localizedLabel(): String = stringResource(
 private fun PlayerTheme.description(): String = stringResource(
     when (this) {
         PlayerTheme.DEFAULT -> R.string.player_theme_default_subtitle
-        PlayerTheme.LEGACY -> R.string.player_theme_legacy_subtitle
         PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle
     },
 )
@@ -3505,6 +3530,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     YOUR_DATA(R.string.your_data),
     MISCELLANEOUS(R.string.miscellaneous),
     LANGUAGE(R.string.language),
+    ABOUT(R.string.about),
     ;
 
     val icon: ImageVector
@@ -3520,6 +3546,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             YOUR_DATA -> SfIcons.YourData
             MISCELLANEOUS -> SfIcons.Miscellaneous
             LANGUAGE -> SfIcons.Language
+            ABOUT -> SfIcons.Info
         }
 }
 
