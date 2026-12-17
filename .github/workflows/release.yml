@@ -1,0 +1,170 @@
+# Release APK — signed with the private keystore from GitHub secrets.
+#
+# Safe to keep in a public repository:
+#   - Runs only when manually dispatched or when a v* tag is pushed.
+#     Pull requests (including from forks) never trigger it and never
+#     receive the secrets.
+#   - The job runs in the "release" environment. Put the signing secrets
+#     in that environment (Settings -> Environments -> release) and add
+#     yourself as a required reviewer there, so every release build needs
+#     your approval before the secrets are used.
+#   - Third-party actions are pinned by commit SHA.
+#
+# Secrets (in the "release" environment):
+#   ANDROID_KEYSTORE_BASE64  base64 of the release keystore file
+#   ANDROID_KEYSTORE_PASS    keystore (store) password
+#   ANDROID_KEY_ALIAS        key alias inside the keystore
+#   ANDROID_KEY_PASS         key password (optional; defaults to store pass)
+# Optional secrets, baked into the build when present:
+#   LASTFM_API_KEY, LASTFM_SECRET, ADDON_AUTH_SERVER
+#
+# A manual run uploads the signed APKs as a workflow artifact.
+# A v* tag run also publishes them to a GitHub Release for that tag.
+
+name: Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Install Android SDK platform 37
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.0" "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973"
+
+      - name: Restore signing keystore from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Signing secrets missing. Set ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS and ANDROID_KEY_ALIAS in the 'release' environment (Settings -> Environments -> release)."
+            exit 1
+          fi
+          KS="$RUNNER_TEMP/guiltyears-release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$KS"
+          if [ ! -s "$KS" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 decoded to an empty file."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$KS" -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::Keystore cannot be opened with ANDROID_KEYSTORE_PASS / ANDROID_KEY_ALIAS."
+            exit 1
+          fi
+          python3 - "$KS" <<'PYEOF'
+          import os, sys
+          ks = sys.argv[1]
+          def esc(v):
+              return v.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
+          lines = [
+              f"storeFile={esc(ks)}",
+              f"storePassword={esc(os.environ['KEYSTORE_PASS'])}",
+              f"keyAlias={esc(os.environ['KEY_ALIAS'])}",
+              f"keyPassword={esc(os.environ.get('KEY_PASS') or os.environ['KEYSTORE_PASS'])}",
+          ]
+          with open("keystore.properties", "w") as f:
+              f.write("\n".join(lines) + "\n")
+          PYEOF
+          echo "Signing keystore restored and verified."
+
+      - name: Build signed release APKs
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          ADDON_AUTH_SERVER: ${{ secrets.ADDON_AUTH_SERVER }}
+        run: ./gradlew :app:assembleProdRelease --stacktrace
+
+      - name: Verify signatures and collect APKs
+        run: |
+          mkdir -p dist
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/prod/release/*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::No APKs produced."
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            case "$apk" in
+              *unsigned*)
+                echo "::error::Unsigned APK produced ($apk) — signing did not apply."
+                exit 1
+                ;;
+            esac
+            "$APKSIGNER" verify --print-certs "$apk" > /dev/null
+            cp "$apk" "dist/GuiltyEars-${GITHUB_REF_NAME}-$(basename "$apk")"
+          done
+          cd dist && sha256sum *.apk > SHA256SUMS.txt && ls -la
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guiltyears-release-${{ github.ref_name }}
+          path: dist/
+          retention-days: 30
+
+      - name: Publish GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            CHANGES=$(git log --pretty=format:'- %s' "$PREV_TAG..$GITHUB_REF_NAME" --no-merges)
+          else
+            CHANGES=$(git log --pretty=format:'- %s' "$GITHUB_REF_NAME" --no-merges | head -n 30)
+          fi
+          {
+            echo "## GuiltyEars $GITHUB_REF_NAME"
+            echo
+            echo "A lightweight Android YouTube Music player, forked from [BitChord](https://github.com/kushagrasinghx/BitChord)."
+            echo
+            echo "### What's changed"
+            echo
+            echo "$CHANGES"
+            echo
+            echo "### Which APK do I download?"
+            echo
+            echo "| File | For |"
+            echo "| --- | --- |"
+            echo "| \`arm64-v8a\` | Most modern phones (recommended) |"
+            echo "| \`armeabi-v7a\` | Older 32-bit phones |"
+            echo "| \`x86_64\` | Emulators and Chromebooks |"
+            echo
+            echo "Requires Android 8.0 (Oreo) or newer. Verify your download with \`SHA256SUMS.txt\`."
+            echo
+            echo "Licensed under GPL-3.0. Based on BitChord, with thanks to its makers."
+          } > release-notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.apk dist/SHA256SUMS.txt \
+            --title "GuiltyEars $GITHUB_REF_NAME" \
+            --notes-file release-notes.md
