@@ -1,7 +1,8 @@
 <p align="center">
   <img src="docs/assets/guiltyears-icon.webp" alt="GuiltyEars icon" width="160">
-# GuiltyEars
 </p>
+# GuiltyEars
+
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/erkaltet/guiltyears" alt="License: GPL-3.0"></a>
   <a href="https://github.com/erkaltet/guiltyears/releases"><img src="https://img.shields.io/github/v/release/erkaltet/guiltyears" alt="Latest release"></a>
