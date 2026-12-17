@@ -4,6 +4,15 @@
 
 # GuiltyEars
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/erkaltet/guiltyears" alt="License: GPL-3.0"></a>
+  <a href="https://github.com/erkaltet/guiltyears/releases"><img src="https://img.shields.io/github/v/release/erkaltet/guiltyears" alt="Latest release"></a>
+  <a href="https://github.com/erkaltet/guiltyears/releases"><img src="https://img.shields.io/github/downloads/erkaltet/guiltyears/total" alt="Downloads"></a>
+  <a href="https://github.com/erkaltet/guiltyears/stargazers"><img src="https://img.shields.io/github/stars/erkaltet/guiltyears" alt="Stars"></a>
+  <a href="https://github.com/erkaltet/guiltyears/actions"><img src="https://img.shields.io/github/actions/workflow/status/erkaltet/guiltyears/release.yml" alt="Release build"></a>
+</p>
+
+
 A lightweight Android music player (`id.guiltyears`), forked from
 [BitChord](https://github.com/kushagrasinghx/BitChord), with a
 horned-headphones identity: headphones for the ears, devil horns and tail
