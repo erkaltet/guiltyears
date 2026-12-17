@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/guiltyears-icon-source.webp" alt="GuiltyEars icon" width="160">
+</p>
+
 # GuiltyEars
 
 A lightweight Android music player (`id.guiltyears`), forked from
