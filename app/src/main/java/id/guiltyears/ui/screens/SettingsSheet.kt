@@ -170,6 +170,7 @@ import id.guiltyears.data.model.Account
 import id.guiltyears.data.LocalMediaRepository
 import id.guiltyears.data.NerdStats
 import id.guiltyears.data.listentogether.ListenTogether
+import id.guiltyears.data.AppUpdateChecker
 import id.guiltyears.data.settings.AppSettings
 import id.guiltyears.data.settings.OutputPcmMode
 import id.guiltyears.data.settings.BitPerfectMode
@@ -1761,6 +1762,36 @@ fun SettingsScreen(
                     onClick = { AppSettings.setIncognitoMode(!incognitoMode) },
                 )
             }
+            val disguiseTitle = stringResource(R.string.disguise_calculator)
+            row(disguiseTitle, "disguise", "calculator", "icon", "hide", "name") {
+                var disguised by remember {
+                    mutableStateOf(AppIcon.current(context) == AppIcon.Calculator)
+                }
+                SettingsRow(
+                    icon = Icons.Rounded.Lock,
+                    title = disguiseTitle,
+                    subtitle = stringResource(R.string.disguise_calculator_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = disguised,
+                            onCheckedChange = { enable ->
+                                disguised = enable
+                                AppIcon.apply(
+                                    context,
+                                    if (enable) AppIcon.Calculator else AppIcon.Default,
+                                )
+                            },
+                        )
+                    },
+                    onClick = {
+                        disguised = !disguised
+                        AppIcon.apply(
+                            context,
+                            if (disguised) AppIcon.Calculator else AppIcon.Default,
+                        )
+                    },
+                )
+            }
             val hidePrivateTitle = stringResource(R.string.hide_private_playlists)
             row(hidePrivateTitle, "private", "playlist", "hide", "library", "lock") {
                 SettingsRow(
@@ -2375,11 +2406,51 @@ fun SettingsScreen(
                 )
             }
             val aboutMakerTitle = stringResource(R.string.about_maker)
-            row(aboutMakerTitle, "maker", "fide", "about") {
+            row(aboutMakerTitle, "maker", "erkaltet", "about") {
                 SettingsRow(
                     icon = SfIcons.Appearance,
                     title = aboutMakerTitle,
-                    subtitle = "Fide",
+                    subtitle = "Erkaltet",
+                )
+            }
+            val checkUpdateTitle = stringResource(R.string.about_check_update)
+            row(checkUpdateTitle, "update", "version", "release", "about") {
+                val updateScope = rememberCoroutineScope()
+                var checking by remember { mutableStateOf(false) }
+                var checked by remember { mutableStateOf(false) }
+                val updateAvailable by AppUpdateChecker.available.collectAsStateWithLifecycle()
+                SettingsRow(
+                    icon = SfIcons.Info,
+                    title = checkUpdateTitle,
+                    subtitle = when {
+                        checking -> stringResource(R.string.about_checking_update)
+                        updateAvailable != null -> stringResource(
+                            R.string.about_update_available,
+                            updateAvailable!!.version,
+                        )
+                        checked -> stringResource(R.string.about_up_to_date)
+                        else -> stringResource(R.string.about_check_update_subtitle)
+                    },
+                    onClick = {
+                        if (!checking) {
+                            checking = true
+                            updateScope.launch {
+                                AppUpdateChecker.check()
+                                checking = false
+                                checked = true
+                            }
+                        }
+                    },
+                )
+            }
+            val autoUpdateTitle = stringResource(R.string.about_auto_update)
+            row(autoUpdateTitle, "update", "automatic", "about") {
+                val autoUpdateCheck by AppSettings.autoUpdateCheck.collectAsStateWithLifecycle()
+                SettingsSubRow(
+                    title = autoUpdateTitle,
+                    checked = autoUpdateCheck,
+                    onCheckedChange = AppSettings::setAutoUpdateCheck,
+                    subtitle = stringResource(R.string.about_auto_update_subtitle),
                 )
             }
             val aboutCreditTitle = stringResource(R.string.about_credit)

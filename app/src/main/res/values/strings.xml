@@ -1589,6 +1589,16 @@
     <string name="about_maker">Made by</string>
     <string name="about_credit">Credit</string>
     <string name="about_credit_bitchord">Built on BitChord, with thanks to its makers.</string>
+    <string name="about_check_update">Check for update</string>
+    <string name="about_check_update_subtitle">Look for a newer GuiltyEars release now</string>
+    <string name="about_checking_update">Checking…</string>
+    <string name="about_up_to_date">You are on the latest version</string>
+    <string name="about_update_available">Update available: %1$s</string>
+    <string name="about_auto_update">Automatic update check</string>
+    <string name="about_auto_update_subtitle">Check for a newer release when the app opens</string>
+    <string name="disguise_calculator">Disguise as Calculator</string>
+    <string name="disguise_calculator_subtitle">Home-screen icon and name become Calculator</string>
+    <string name="app_icon_calculator">Calculator</string>
     <string name="incognito_mode">Incognito mode</string>
     <string name="incognito_mode_subtitle">Stops recording local history and plays or searches anonymously without signing you out</string>
     <string name="hide_private_playlists">Hide private playlists</string>

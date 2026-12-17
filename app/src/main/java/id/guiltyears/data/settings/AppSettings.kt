@@ -316,6 +316,13 @@ object AppSettings {
      */
     val downloadLikedSongs = MutableStateFlow(false)
 
+    /**
+     * Check GitHub Releases for a newer GuiltyEars when the app opens.
+     * On by default, as it always behaved; About carries the toggle and a
+     * manual "Check for update" that works either way.
+     */
+    val autoUpdateCheck = MutableStateFlow(true)
+
     /** Whether the active network charges for data. `null` while offline. */
     val meteredConnection = MutableStateFlow<Boolean?>(null)
 
@@ -1238,6 +1245,7 @@ object AppSettings {
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         syncDownloadedPlaylists.value = prefs.getBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, false)
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
+        autoUpdateCheck.value = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
         hapticFeedbackEnabled.value = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
@@ -2362,6 +2370,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_DOWNLOAD_LIKED_SONGS, value).apply()
     }
 
+    fun setAutoUpdateCheck(value: Boolean) {
+        autoUpdateCheck.value = value
+        prefs.edit().putBoolean(KEY_AUTO_UPDATE_CHECK, value).apply()
+    }
+
     fun setLastfmPrimaryArtistOnly(value: Boolean) {
         lastfmPrimaryArtistOnly.value = value
         prefs.edit().putBoolean(KEY_LASTFM_PRIMARY_ARTIST_ONLY, value).apply()
@@ -2829,6 +2842,7 @@ object AppSettings {
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_SYNC_DOWNLOADED_PLAYLISTS = "sync_downloaded_playlists"
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
+    private const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
     private const val KEY_CROSSFADE = "crossfade_seconds"
     private const val KEY_SMART_FADE = "smart_fade_enabled"
     private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback_enabled"

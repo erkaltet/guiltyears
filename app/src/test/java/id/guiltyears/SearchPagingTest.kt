@@ -738,6 +738,7 @@ class SearchPagingTest {
             listOf(
                 ShelfItem("Road songs", "Playlist", null, null, "VLPLROAD"),
                 ShelfItem("Liked Music", "Auto playlist", null, null, "VLLM"),
+                ShelfItem("Liked videos", "Private", null, null, "VLLL"),
                 ShelfItem("Album", "Album", null, null, "MPREb_album"),
             ),
         )
@@ -769,6 +770,39 @@ class SearchPagingTest {
                 } }
             } },
             { "lockupViewModel": {
+                "contentId": "LL",
+                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                "metadata": { "lockupMetadataViewModel": {
+                    "title": { "content": "Liked videos" },
+                    "metadata": { "contentMetadataViewModel": { "metadataRows": [
+                        { "metadataParts": [{ "text": { "content": "Private" } }] }
+                    ] } }
+                } }
+            } },
+            { "playlistRenderer": {
+                "playlistId": "LL",
+                "title": { "runs": [{ "text": "Liked videos" }] }
+            } },
+            { "playlistRenderer": {
+                "playlistId": "WL",
+                "title": { "runs": [{ "text": "Watch Later" }] }
+            } },
+            { "playlistRenderer": {
+                "playlistId": "PLHMM",
+                "title": { "runs": [{ "text": "Hmm" }] },
+                "videoCountText": { "runs": [{ "text": "3 videos" }] }
+            } },
+            { "lockupViewModel": {
+                "contentId": "PLSAVEDOTHER",
+                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                "metadata": { "lockupMetadataViewModel": {
+                    "title": { "content": "Saved from someone else" },
+                    "metadata": { "contentMetadataViewModel": { "metadataRows": [
+                        { "metadataParts": [{ "text": { "content": "42 videos" } }] }
+                    ] } }
+                } }
+            } },
+            { "lockupViewModel": {
                 "contentId": "dQw4w9WgXcQ",
                 "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
                 "metadata": { "lockupMetadataViewModel": {
@@ -781,7 +815,10 @@ class SearchPagingTest {
 
         val items = InnertubeParser.parseWebPlaylists(Json.parseToJsonElement(json).jsonObject)
 
-        assertEquals(listOf("VLPLVOLTAGE", "VLPLDISCO"), items.map { it.browseId })
+        assertEquals(
+            listOf("VLPLVOLTAGE", "VLPLDISCO", "VLWL", "VLPLHMM", "VLPLSAVEDOTHER"),
+            items.map { it.browseId },
+        )
         assertEquals("Project Voltage", items.first().title)
     }
 

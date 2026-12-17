@@ -764,6 +764,14 @@ object InnertubeParser {
             val id = playlistId?.takeIf { it.isNotBlank() } ?: return
             if (title.isBlank()) return
             // Auto playlists and mixes are not the account's to list.
+            // `LL` is Liked videos, YouTube's thumbs-up list: it rides
+            // along on the aggregation page, but this is a music library
+            // and its card (a random liked video's face) does not belong
+            // on the Playlists shelf. Exact match, not a prefix, so an
+            // own playlist id can never be caught by it. Liked Music
+            // (`LM`, already in NOT_EDITABLE) still reaches the shelf
+            // through the Music feed, untouched.
+            if (id == "LL" || id == "VLLL") return
             if (NOT_EDITABLE.any { id.startsWith(it) }) return
             val browseId = if (id.startsWith("VL")) id else "VL$id"
             out.putIfAbsent(browseId, ShelfItem(title, subtitle, thumbnail, null, browseId))
@@ -1876,6 +1884,9 @@ object InnertubeParser {
         items.mapNotNull { item ->
             val browseId = item.browseId ?: return@mapNotNull null
             if (!browseId.startsWith("VL")) return@mapNotNull null
+            // Liked videos (`LL`) takes no edits either; exact match
+            // for the same reason as in parseWebPlaylists.
+            if (browseId == "VLLL") return@mapNotNull null
             if (NOT_EDITABLE.any { browseId.startsWith("VL$it") }) return@mapNotNull null
             UserPlaylist(
                 playlistId = browseId.removePrefix("VL"),

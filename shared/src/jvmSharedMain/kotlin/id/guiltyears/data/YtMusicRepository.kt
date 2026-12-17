@@ -1013,9 +1013,14 @@ object YtMusicRepository {
      * full of videos, so the old video-filter theory was incomplete),
      * while the account's YouTube-made playlist never appeared. The
      * landing page previews only a few playlists, so its shelf's own
-     * header endpoint is followed for the full Music list; and
+     * header endpoint is followed for the full Music list;
      * youtube.com's aggregation page lists every playlist the account
-     * owns on YouTube proper, Music-saved or not. Each source is
+     * owns on YouTube proper, Music-saved or not; and youtube.com's
+     * library page is where playlists saved from other people live
+     * when they were saved on YouTube rather than in Music — the
+     * aggregation page is own playlists only, so without this source
+     * a saved playlist by someone else can be missing while every
+     * own playlist shows. Each source is
      * best-effort — a failure costs that source, not the shelf — and the
      * per-source counts are logged so a missing playlist can be traced
      * to the source that dropped it instead of guessed at.
@@ -1049,8 +1054,20 @@ object YtMusicRepository {
             }.onFailure { Log.w(TAG, "playlists web aggregation failed: ${it.message}") }
                 .getOrDefault(emptyList())
         }
+        val webLibrary = async {
+            runCatching {
+                InnertubeParser.parseWebPlaylists(
+                    Innertube.browseWebSigned(WEB_LIBRARY),
+                ).also { Log.d(TAG, "playlists web library: ${it.size}") }
+            }.onFailure { Log.w(TAG, "playlists web library failed: ${it.message}") }
+                .getOrDefault(emptyList())
+        }
         val out = LinkedHashMap<String, ShelfItem>()
-        (landing.await() + web.await()).forEach { item ->
+        (landing.await() + web.await() + webLibrary.await()).forEach { item ->
+            // Liked videos (`VLLL`) is YouTube's thumbs-up list, not a
+            // music playlist; whichever source surfaces it, it stays off
+            // the shelf. Liked Music (`VLLM`) is not filtered here.
+            if (item.browseId == LIKED_VIDEOS) return@forEach
             item.browseId?.let { out.putIfAbsent(it, item) }
         }
         Log.d(TAG, "playlists extra merged: ${out.size}")
@@ -1066,6 +1083,9 @@ object YtMusicRepository {
      */
     const val LIKED_MUSIC = "VLLM"
 
+    /** Liked videos: YouTube's thumbs-up auto-playlist, kept off the shelf. */
+    private const val LIKED_VIDEOS = "VLLL"
+
     /** Songs explicitly added to the library — distinct from Liked Music. */
     private const val LIBRARY_SONGS = "FEmusic_liked_videos"
 
@@ -1077,6 +1097,12 @@ object YtMusicRepository {
 
     /** youtube.com's own list of every playlist the account owns. */
     private const val WEB_PLAYLIST_AGGREGATION = "FEplaylist_aggregation"
+
+    /**
+     * youtube.com's library page; its Playlists shelf carries playlists
+     * saved from other people, which the own-only aggregation omits.
+     */
+    private const val WEB_LIBRARY = "FElibrary"
 
     /**
      * What the playlists shelf is called in a [LibraryPage].

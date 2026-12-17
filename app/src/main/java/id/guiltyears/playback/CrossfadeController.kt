@@ -1069,13 +1069,34 @@ class CrossfadeController(
         // Nothing to transition *into*, so any analysis state left over from the
         // previous pair is stale — the last track of a queue should not still be
         // claiming both songs are measured.
-        if (!player.hasNextMediaItem()) {
+        if (!player.hasNextMediaItem() && !SleepTimer.afterTrack.value) {
             AppSettings.smartTransitionWindow.value = null
             return
         }
 
         val duration = player.duration
         if (duration == C.TIME_UNSET || duration <= 0L) return
+
+        // Sleep timer due at this track's end, with fade-out on: lower the
+        // volume gradually over the last stretch instead of stopping dead.
+        // Handled here, before the repeat/crossfade/automix gates below,
+        // because those gates are about blending into a next track — with
+        // crossfade off, automix off, repeat-one on, or this being the
+        // queue's last track, none of them would ever arm a fade and the
+        // timer would cut the song off at full volume. The span is the
+        // configured crossfade when there is one, else the sleep timer's
+        // own fade duration, capped at half the track so a short song is
+        // not faded from its first note.
+        if (SleepTimer.afterTrack.value) {
+            if (!AppSettings.sleepTimerFadeOut.value) return
+            val fade = (configuredFadeMs().takeIf { it > 0L }
+                ?: SleepTimer.FADE_OUT_DURATION_MS)
+                .coerceAtMost(duration / 2)
+            if (fade <= 0L) return
+            if (duration - player.currentPosition > fade) return
+            beginSleepFadeOut(fade)
+            return
+        }
 
         // Repeating one track would crossfade it into itself, so nothing is
         // armed and no window is marked — but the queue behind the loop has not
