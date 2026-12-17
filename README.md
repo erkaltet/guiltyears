@@ -1,6 +1,7 @@
 # GuiltyEars
 
-A lightweight Android music player (`id.guiltyears`) with a
+A lightweight Android music player (`id.guiltyears`), forked from
+[BitChord](https://github.com/kushagrasinghx/BitChord), with a
 horned-headphones identity: headphones for the ears, devil horns and tail
 for the guilt, magenta for Mommy.
 
@@ -80,7 +81,7 @@ now. Expect rough edges; features and UI are still changing.
 GuiltyEars is free software licensed under the
 [GNU General Public License v3.0](LICENSE).
 
-GuiltyEars is based on [BitChord](https://github.com/kushagrasinghx/BitChord),
+GuiltyEars is a fork of [BitChord](https://github.com/kushagrasinghx/BitChord),
 which is also licensed under GPL-3.0, with modifications for GuiltyEars'
 identity, performance, and feature set. Third-party libraries keep their
 own licenses.
