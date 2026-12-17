@@ -1005,65 +1005,41 @@ object YtMusicRepository {
     private suspend fun libraryItemsPaged(browseId: String): List<ShelfItem> = itemsPaged(browseId, null)
 
     /**
-     * Every account playlist the liked-playlists feed might omit, from the
-     * two sources that cannot omit one, merged and deduped by browse id.
+     * Playlists from YouTube Music's library landing page, backstopping
+     * the liked-playlists feed, which has come back holding only Liked
+     * Music and one saved playlist while other Music playlists stayed
+     * hidden. The landing page previews only a few playlists, so its
+     * shelf's own header endpoint is followed for the full Music list.
      *
-     * Why three sources exist at all, measured on a real account: the
-     * feed returned Liked Music plus exactly one saved playlist (itself
-     * full of videos, so the old video-filter theory was incomplete),
-     * while the account's YouTube-made playlist never appeared. The
-     * landing page previews only a few playlists, so its shelf's own
-     * header endpoint is followed for the full Music list;
-     * youtube.com's aggregation page lists every playlist the account
-     * owns on YouTube proper, Music-saved or not; and youtube.com's
-     * library page is where playlists saved from other people live
-     * when they were saved on YouTube rather than in Music — the
-     * aggregation page is own playlists only, so without this source
-     * a saved playlist by someone else can be missing while every
-     * own playlist shows. Each source is
-     * best-effort — a failure costs that source, not the shelf — and the
-     * per-source counts are logged so a missing playlist can be traced
-     * to the source that dropped it instead of guessed at.
+     * Music sources only, by Fide's choice (2026-12-17): youtube.com's
+     * aggregation and library pages were tried as extra sources and did
+     * surface a YouTube-made playlist missing from Music, but they list
+     * every playlist on the account with no music/video distinction, so
+     * non-music video playlists entered the Library too. He chose the
+     * clean Music-only shelf back, accepting that a playlist never saved
+     * into Music stays out.
      */
-    private suspend fun accountPlaylistsExtra(): List<ShelfItem> = coroutineScope {
-        val landing = async {
-            runCatching {
-                val shelf = InnertubeParser.parseLandingPlaylistShelf(
-                    Innertube.browse(LIBRARY_LANDING),
-                )
-                val preview = shelf?.items.orEmpty()
-                val full = shelf?.moreBrowseId?.let { browseId ->
-                    runCatching { itemsPaged(browseId, shelf.moreParams) }
-                        .getOrDefault(emptyList())
-                        .filter { it.browseId?.startsWith("VL") == true }
-                }.orEmpty()
-                Log.d(
-                    TAG,
-                    "playlists landing: preview=${preview.size} " +
-                        "more=${shelf?.moreBrowseId} full=${full.size}",
-                )
-                preview + full
-            }.onFailure { Log.w(TAG, "playlists landing failed: ${it.message}") }
-                .getOrDefault(emptyList())
-        }
-        val web = async {
-            runCatching {
-                InnertubeParser.parseWebPlaylists(
-                    Innertube.browseWebSigned(WEB_PLAYLIST_AGGREGATION),
-                ).also { Log.d(TAG, "playlists web aggregation: ${it.size}") }
-            }.onFailure { Log.w(TAG, "playlists web aggregation failed: ${it.message}") }
-                .getOrDefault(emptyList())
-        }
-        val webLibrary = async {
-            runCatching {
-                InnertubeParser.parseWebPlaylists(
-                    Innertube.browseWebSigned(WEB_LIBRARY),
-                ).also { Log.d(TAG, "playlists web library: ${it.size}") }
-            }.onFailure { Log.w(TAG, "playlists web library failed: ${it.message}") }
-                .getOrDefault(emptyList())
-        }
+    private suspend fun accountPlaylistsExtra(): List<ShelfItem> {
+        val landing = runCatching {
+            val shelf = InnertubeParser.parseLandingPlaylistShelf(
+                Innertube.browse(LIBRARY_LANDING),
+            )
+            val preview = shelf?.items.orEmpty()
+            val full = shelf?.moreBrowseId?.let { browseId ->
+                runCatching { itemsPaged(browseId, shelf.moreParams) }
+                    .getOrDefault(emptyList())
+                    .filter { it.browseId?.startsWith("VL") == true }
+            }.orEmpty()
+            Log.d(
+                TAG,
+                "playlists landing: preview=${preview.size} " +
+                    "more=${shelf?.moreBrowseId} full=${full.size}",
+            )
+            preview + full
+        }.onFailure { Log.w(TAG, "playlists landing failed: ${it.message}") }
+            .getOrDefault(emptyList())
         val out = LinkedHashMap<String, ShelfItem>()
-        (landing.await() + web.await() + webLibrary.await()).forEach { item ->
+        landing.forEach { item ->
             // Liked videos (`VLLL`) is YouTube's thumbs-up list, not a
             // music playlist; whichever source surfaces it, it stays off
             // the shelf. Liked Music (`VLLM`) is not filtered here.
@@ -1071,7 +1047,7 @@ object YtMusicRepository {
             item.browseId?.let { out.putIfAbsent(it, item) }
         }
         Log.d(TAG, "playlists extra merged: ${out.size}")
-        out.values.toList()
+        return out.values.toList()
     }
 
     const val MAX_PAGES = 10
@@ -1094,15 +1070,6 @@ object YtMusicRepository {
 
     /** Library landing page; its Playlists shelf backstops [LIBRARY_PLAYLISTS]. */
     private const val LIBRARY_LANDING = "FEmusic_library_landing"
-
-    /** youtube.com's own list of every playlist the account owns. */
-    private const val WEB_PLAYLIST_AGGREGATION = "FEplaylist_aggregation"
-
-    /**
-     * youtube.com's library page; its Playlists shelf carries playlists
-     * saved from other people, which the own-only aggregation omits.
-     */
-    private const val WEB_LIBRARY = "FElibrary"
 
     /**
      * What the playlists shelf is called in a [LibraryPage].

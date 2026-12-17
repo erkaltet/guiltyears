@@ -610,60 +610,6 @@ object Innertube {
         put("continuation", token)
     }
 
-    /**
-     * A youtube.com page, asked as the plain WEB client under the session.
-     *
-     * For the account's playlist aggregation (`FEplaylist_aggregation`):
-     * Music's library feeds only list playlists saved into Music, so a
-     * playlist made on YouTube itself can be missing from all of them.
-     * Signed, unlike [webNext] — the aggregation page is the account's own
-     * list and answers nothing without the cookie. The brand-channel
-     * headers ride along so the list is the selected channel's.
-     */
-    suspend fun browseWebSigned(browseId: String): JsonObject {
-        requireSession()
-        ensureSessionScope()
-        val session = scope
-        return withRetry {
-            client.post("$YOUTUBE_ORIGIN/youtubei/v1/browse") {
-                contentType(ContentType.Application.Json)
-                parameter("prettyPrint", "false")
-                header("User-Agent", WEB_USER_AGENT)
-                header("Origin", YOUTUBE_ORIGIN)
-                header("Referer", "$YOUTUBE_ORIGIN/")
-                header("X-YouTube-Client-Name", WEB_CLIENT_ID)
-                header("X-YouTube-Client-Version", WEB_CLIENT_VERSION)
-                header("Accept-Language", acceptLanguageHeader)
-                cookie?.let { c ->
-                    header("Cookie", c)
-                    header("X-Goog-AuthUser", authUserFor(session))
-                    pageIdFor(session)?.let { header("X-Goog-PageId", it) }
-                    sapisidFrom(c)?.let {
-                        header("Authorization", sapisidHash(it, YOUTUBE_ORIGIN))
-                    }
-                }
-                setBody(
-                    buildJsonObject {
-                        putJsonObject("context") {
-                            putJsonObject("client") {
-                                put("clientName", "WEB")
-                                put("clientVersion", WEB_CLIENT_VERSION)
-                                put("hl", currentLanguage)
-                                currentRegion?.let { put("gl", it) }
-                            }
-                            putJsonObject("user") {
-                                put("lockedSafetyMode", false)
-                                dataSyncIdFor(session)?.let { put("onBehalfOfUser", it) }
-                            }
-                            putJsonObject("request") { put("useSsl", true) }
-                        }
-                        put("browseId", browseId)
-                    },
-                )
-            }.body<JsonObject>()
-        }
-    }
-
     /** Signed-in profile: display name, email/handle and avatar. */
     suspend fun accountMenu(): JsonObject = postMusic("account/account_menu") {}
 

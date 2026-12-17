@@ -746,68 +746,6 @@ object InnertubeParser {
             ?.let { (shelf, playlists) -> shelf.copy(items = playlists) }
 
     /**
-     * Playlists from youtube.com's own aggregation page
-     * (`FEplaylist_aggregation`), as library cards.
-     *
-     * YouTube Music's library feeds only list playlists saved into Music;
-     * a playlist the account made on YouTube itself — billed in videos,
-     * owned by the plain channel — can be absent from every Music feed
-     * while a Music-saved playlist beside it shows. The aggregation page
-     * is the account's full playlist list on YouTube proper, so it is the
-     * source that cannot miss an own playlist. Renderers vary by client
-     * vintage: `playlistRenderer`/`gridPlaylistRenderer` carry a
-     * `playlistId`, newer pages use `lockupViewModel` with a `contentId`.
-     */
-    fun parseWebPlaylists(root: JsonElement): List<ShelfItem> {
-        val out = LinkedHashMap<String, ShelfItem>()
-        fun add(playlistId: String?, title: String, subtitle: String, thumbnail: String?) {
-            val id = playlistId?.takeIf { it.isNotBlank() } ?: return
-            if (title.isBlank()) return
-            // Auto playlists and mixes are not the account's to list.
-            // `LL` is Liked videos, YouTube's thumbs-up list: it rides
-            // along on the aggregation page, but this is a music library
-            // and its card (a random liked video's face) does not belong
-            // on the Playlists shelf. Exact match, not a prefix, so an
-            // own playlist id can never be caught by it. Liked Music
-            // (`LM`, already in NOT_EDITABLE) still reaches the shelf
-            // through the Music feed, untouched.
-            if (id == "LL" || id == "VLLL") return
-            if (NOT_EDITABLE.any { id.startsWith(it) }) return
-            val browseId = if (id.startsWith("VL")) id else "VL$id"
-            out.putIfAbsent(browseId, ShelfItem(title, subtitle, thumbnail, null, browseId))
-        }
-        listOf("playlistRenderer", "gridPlaylistRenderer").forEach { name ->
-            collectRenderers(root, name).forEach { renderer ->
-                add(
-                    renderer.s("playlistId"),
-                    renderer.o("title").runs().ifBlank { renderer.s("title").orEmpty() },
-                    renderer.o("videoCountText").runs()
-                        .ifBlank { renderer.o("shortBylineText").runs() },
-                    renderer.o("thumbnail").a("thumbnails").best()
-                        ?: renderer.a("thumbnails").best(),
-                )
-            }
-        }
-        collectRenderers(root, "lockupViewModel").forEach { lockup ->
-            val contentType = lockup.s("contentType").orEmpty()
-            if ("PLAYLIST" !in contentType) return@forEach
-            val metadata = lockup.o("metadata").o("lockupMetadataViewModel")
-            add(
-                lockup.s("contentId"),
-                metadata.o("title").s("content").orEmpty(),
-                metadata.o("metadata").o("contentMetadataViewModel")
-                    .a("metadataRows")?.firstOrNull()
-                    .a("metadataParts")?.firstOrNull()
-                    .o("text").s("content").orEmpty(),
-                lockup.o("contentImage").o("collectionThumbnailViewModel")
-                    .o("primaryThumbnail").o("thumbnailViewModel").o("image").a("sources").best()
-                    ?: lockup.o("contentImage").o("thumbnailViewModel").o("image").a("sources").best(),
-            )
-        }
-        return out.values.toList()
-    }
-
-    /**
      * Token for the next page of a paged response, or null once it has run out.
      *
      * Two token formats are in circulation. The older one:
@@ -1885,7 +1823,7 @@ object InnertubeParser {
             val browseId = item.browseId ?: return@mapNotNull null
             if (!browseId.startsWith("VL")) return@mapNotNull null
             // Liked videos (`LL`) takes no edits either; exact match
-            // for the same reason as in parseWebPlaylists.
+            // so an own playlist id can never be caught by it.
             if (browseId == "VLLL") return@mapNotNull null
             if (NOT_EDITABLE.any { browseId.startsWith("VL$it") }) return@mapNotNull null
             UserPlaylist(
