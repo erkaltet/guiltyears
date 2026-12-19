@@ -3,6 +3,7 @@ package id.guiltyears.data.spotify
 import android.content.Context
 import android.content.SharedPreferences
 import id.guiltyears.data.model.Song
+import id.guiltyears.data.model.TrackKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -55,11 +56,11 @@ object LocalPlaylistStore {
                         albumName = sObj.optString("albumName", null).takeIf { !it.isNullOrBlank() && it != "null" },
                         isVideo = sObj.optBoolean("isVideo", false),
                         trackKind = sObj.optString("trackKind", "").let {
-                            runCatching { id.guiltyears.data.model.TrackKind.valueOf(it) }.getOrNull()
+                            runCatching { TrackKind.valueOf(it) }.getOrNull()
                         } ?: if (sObj.optBoolean("isVideo", false)) {
-                            id.guiltyears.data.model.TrackKind.MUSIC_VIDEO
+                            TrackKind.MUSIC_VIDEO
                         } else {
-                            id.guiltyears.data.model.TrackKind.SONG
+                            TrackKind.SONG
                         },
                     )
                     songs.add(song)

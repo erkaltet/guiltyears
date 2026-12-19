@@ -8907,7 +8907,6 @@ class PlaybackService : MediaLibraryService() {
     private fun observeIncognito() {
         scope.launch {
             AppSettings.incognitoMode
-                .distinctUntilChanged()
                 .collect { incognito ->
                     if (!incognito) return@collect
                     incognitoGate.onIncognitoEnabled()
