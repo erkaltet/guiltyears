@@ -1600,7 +1600,7 @@
     <string name="disguise_calculator_subtitle">Home-screen icon and name become Calculator</string>
     <string name="app_icon_calculator">Calculator</string>
     <string name="incognito_mode">Incognito mode</string>
-    <string name="incognito_mode_subtitle">Stops recording local history and plays or searches anonymously without signing you out</string>
+    <string name="incognito_mode_subtitle">Plays and searches anonymously without signing you out; nothing syncs to YouTube history, scrobblers, Discord, or local history</string>
     <string name="hide_private_playlists">Hide private playlists</string>
     <string name="hide_private_playlists_subtitle">Hides playlists marked private from your Library (%1$d marked)</string>
     <string name="privacy_unlock_method">Unlock method</string>

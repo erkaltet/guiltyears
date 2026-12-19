@@ -153,6 +153,7 @@ import id.guiltyears.data.scrobbling.ResonanceManager
 import id.guiltyears.data.scrobbling.ScrobbleRetry
 import id.guiltyears.data.scrobbling.ScrobbleManager
 import id.guiltyears.data.settings.AppSettings
+import id.guiltyears.data.settings.IncognitoGate
 import id.guiltyears.data.settings.AudioQuality
 import id.guiltyears.data.settings.BitPerfectMode
 import id.guiltyears.data.settings.permits
@@ -981,6 +982,24 @@ class PlaybackService : MediaLibraryService() {
     private var listenBrainzDurationMs: Long? = null
 
     /**
+     * Incognito taint for the current play (ListenBrainz, Resonance and
+     * Discord share it; Last.fm keeps its own inside ScrobbleManager). A
+     * play that started in Incognito, or had Incognito switched on during
+     * it, never syncs — even after Incognito is switched back off. The
+     * next track starts clean. See [IncognitoGate].
+     */
+    private val incognitoGate = IncognitoGate()
+
+    /**
+     * The live queue contains Incognito listening in its history window,
+     * so queue snapshots must not persist that window. Cleared when a
+     * fresh radio queue replaces the old one.
+     */
+    private var incognitoQueueTainted = false
+
+    private fun incognitoNow(): Boolean = AppSettings.incognitoMode.value
+
+    /**
      * The percentage-threshold scrobble timer for the current track.
      *
      * Fires [fireResonanceThreshold] once per play. [resonanceCountedStartMs]
@@ -1297,6 +1316,7 @@ class PlaybackService : MediaLibraryService() {
                     listenBrainzSong = song
                     listenBrainzStartMs = System.currentTimeMillis()
                     listenBrainzDurationMs = durationMs
+                    incognitoGate.onPlayStarted(incognitoNow())
                 } else if (listenBrainzDurationMs == null) {
                     listenBrainzDurationMs = durationMs
                 }
@@ -1492,9 +1512,10 @@ class PlaybackService : MediaLibraryService() {
                     val lastStart = listenBrainzStartMs
                     val lastDuration = listenBrainzDurationMs
                         ?: exoPlayer.duration.takeIf { it > 0 }
-                    submitListenBrainzFinished(lastSong, lastStart, lastDuration)
+                    val lastTainted = incognitoGate.currentPlayTainted
+                    submitListenBrainzFinished(lastSong, lastStart, lastDuration, lastTainted)
                     if (!resonanceAlreadyCounted(lastStart)) {
-                        submitResonanceFinished(lastSong, lastStart, lastDuration)
+                        submitResonanceFinished(lastSong, lastStart, lastDuration, lastTainted)
                     }
                     resonanceThresholdJob?.cancel()
                 }
@@ -2238,6 +2259,7 @@ class PlaybackService : MediaLibraryService() {
         applySettings(exoPlayer)
         applySettings(sparePlayer)
         observeSettings()
+        observeIncognito()
         observeScrobbling()
         observeDiscord()
         watchSleepTimer()
@@ -4978,15 +5000,18 @@ class PlaybackService : MediaLibraryService() {
         val ended = previousEnded
         val prevSong = listenBrainzSong
         val prevStart = listenBrainzStartMs
+        val prevTainted = incognitoGate.currentPlayTainted
         if (prevSong != null && ended && prevStart > 0L) {
-            submitListenBrainzFinished(prevSong, prevStart, listenBrainzDurationMs)
+            submitListenBrainzFinished(prevSong, prevStart, listenBrainzDurationMs, prevTainted)
             if (!resonanceAlreadyCounted(prevStart)) {
-                submitResonanceFinished(prevSong, prevStart, listenBrainzDurationMs)
+                submitResonanceFinished(prevSong, prevStart, listenBrainzDurationMs, prevTainted)
             }
         }
         listenBrainzSong = newSong
         listenBrainzStartMs = if (exoPlayer.isPlaying) System.currentTimeMillis() else 0L
         listenBrainzDurationMs = durationMs
+        incognitoGate.onPlayStarted(incognitoNow())
+        if (incognitoNow()) incognitoQueueTainted = true
         resonanceThresholdJob?.cancel()
         if (newSong != null && exoPlayer.isPlaying) {
             submitListenBrainzPlayingNow(newSong, 0L, durationMs)
@@ -7273,13 +7298,25 @@ class PlaybackService : MediaLibraryService() {
     /** Serialize only the bounded window needed for a future cold-start resume. */
     private fun saveQueueSnapshot(player: ExoPlayer) {
         if (ListenTogether.state.value.inParty) return
+        // Incognito listening is never persisted: the pre-Incognito
+        // snapshot stays untouched, so a process death during Incognito
+        // restores the queue from before it, not the private session.
+        if (incognitoNow()) return
         if (player.mediaItemCount == 0) {
             persistedQueueStart = 0
             LastPlayed.clear()
             BoundedContextPersistence.clear()
             return
         }
-        val range = LastPlayed.window(player.mediaItemCount, player.currentMediaItemIndex)
+        // After Incognito, the history window may hold private tracks:
+        // persist only the current track onwards until a fresh queue
+        // replaces this one.
+        val range = if (incognitoQueueTainted) {
+            player.currentMediaItemIndex until player.mediaItemCount
+        } else {
+            LastPlayed.window(player.mediaItemCount, player.currentMediaItemIndex)
+        }
+        if (incognitoQueueTainted) BoundedContextPersistence.clear()
         if (range.isEmpty()) return
         persistedQueueStart = range.first
         LastPlayed.saveQueue(
@@ -7293,17 +7330,25 @@ class PlaybackService : MediaLibraryService() {
     /** Make the newly installed radio queue the durable cold-start boundary. */
     private fun saveQueueSnapshotImmediately(player: ExoPlayer) {
         if (ListenTogether.state.value.inParty) return
+        if (incognitoNow()) return
         if (player.mediaItemCount == 0) {
             persistedQueueStart = 0
             LastPlayed.clearImmediately()
             BoundedContextPersistence.clearImmediately()
             return
         }
-        val range = LastPlayed.window(player.mediaItemCount, player.currentMediaItemIndex)
-        persistedQueueStart = range.first
+        // A tainted queue persists from the current track onwards only,
+        // so Incognito tracks in the history window never reach disk.
+        val saveRange = if (incognitoQueueTainted) {
+            player.currentMediaItemIndex until player.mediaItemCount
+        } else {
+            0 until player.mediaItemCount
+        }
+        if (incognitoQueueTainted) BoundedContextPersistence.clearImmediately()
+        persistedQueueStart = saveRange.first
         LastPlayed.saveQueueImmediately(
-            songs = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() },
-            index = player.currentMediaItemIndex,
+            songs = saveRange.map { player.getMediaItemAt(it).toSong() },
+            index = player.currentMediaItemIndex - saveRange.first,
             positionMs = player.currentPosition,
         )
         saveBoundedContextSnapshot(player, immediately = true)
@@ -7312,6 +7357,7 @@ class PlaybackService : MediaLibraryService() {
     /** Capture logical state and only the materialized bounded projection. */
     private fun saveBoundedContextSnapshot(player: ExoPlayer, immediately: Boolean = false) {
         if (ListenTogether.state.value.inParty) return
+        if (incognitoNow() || incognitoQueueTainted) return
         val window = boundedContextWindow ?: return
         val context = boundedContextRegistry.snapshot() ?: return
         val source = boundedContextSource ?: return
@@ -7348,6 +7394,7 @@ class PlaybackService : MediaLibraryService() {
         repeatAllStash = emptyList()
         repeatAllStashSeed = null
         sessionSongHistory.clear()
+        if (!incognitoNow()) incognitoQueueTainted = false
         persistedQueueStart = 0
         LastPlayed.clearImmediately()
     }
@@ -7355,6 +7402,9 @@ class PlaybackService : MediaLibraryService() {
     /** Persist index and position without touching or serializing queue contents. */
     private fun savePlaybackState(player: ExoPlayer) {
         if (player.mediaItemCount == 0) return
+        // Index/position of a private session must not overwrite the
+        // pre-Incognito snapshot's scalars either.
+        if (incognitoNow()) return
         if (boundedContextWindow != null && !ListenTogether.state.value.inParty) {
             BoundedContextPersistence.savePlaybackState(
                 currentEntryId = player.currentMediaItem?.queueEntryId,
@@ -8842,6 +8892,33 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /**
+     * Tachiyomi-style Incognito: switching it on mid-song immediately
+     * stops every sync for the play in progress — Discord presence comes
+     * down, the Last.fm timer is cancelled, the Resonance threshold job
+     * dies, and the play is tainted so nothing for it is submitted later,
+     * even if Incognito is switched back off before the track ends.
+     * Switching it off deliberately does not resume syncing the tainted
+     * play; the next track syncs normally again.
+     *
+     * One StateFlow collector: it only wakes on the toggle itself, so the
+     * runtime cost while Incognito is off is zero.
+     */
+    private fun observeIncognito() {
+        scope.launch {
+            AppSettings.incognitoMode
+                .distinctUntilChanged()
+                .collect { incognito ->
+                    if (!incognito) return@collect
+                    incognitoGate.onIncognitoEnabled()
+                    incognitoQueueTainted = true
+                    scrobbleManager?.onIncognitoEnabled()
+                    resonanceThresholdJob?.cancel()
+                    clearDiscordPresence()
+                }
+        }
+    }
+
     private fun observeScrobbling() {
         // Keep the manager alive while its timing settings change, so updating
         // a preference does not cancel the current track's scrobble timer.
@@ -8894,8 +8971,14 @@ class PlaybackService : MediaLibraryService() {
                     secret = snapshot.secret,
                     sessionKey = snapshot.sessionKey,
                 )
-                val manager = scrobbleManager ?: ScrobbleManager(scope).also {
+                val manager = scrobbleManager ?: ScrobbleManager(
+                    scope,
+                    incognito = { AppSettings.incognitoMode.value },
+                ).also {
                     scrobbleManager = it
+                    if (incognitoGate.currentPlayTainted) {
+                        it.markPlayTainted(player?.currentMediaItem?.mediaId)
+                    }
                 }
                 manager.minSongDuration = snapshot.minDuration
                 manager.scrobbleDelayPercent = snapshot.delayPercent
@@ -9071,6 +9154,8 @@ class PlaybackService : MediaLibraryService() {
      * track change.
      */
     private fun pushDiscordPresence(exoPlayer: ExoPlayer) {
+        // Incognito (or a play tainted by it) publishes nothing to Discord.
+        if (!incognitoGate.canSync(incognitoNow())) return
         val rpc = discordRpc ?: return
         val song = exoPlayer.currentMediaItem?.toSong() ?: return
         // Read on the main thread, before the push is handed to IO: by the time
@@ -9135,7 +9220,17 @@ class PlaybackService : MediaLibraryService() {
      * actually scrobbling — the settings are read at call time so the helper
      * stays a no-op whenever ListenBrainz is switched off.
      */
-    private fun submitListenBrainzFinished(song: Song, startMs: Long, durationMs: Long?) {
+    private fun submitListenBrainzFinished(
+        song: Song,
+        startMs: Long,
+        durationMs: Long?,
+        incognitoTainted: Boolean = incognitoGate.currentPlayTainted,
+    ) {
+        // A tainted play never enters the outbox. A normal play that merely
+        // finished before Incognito was switched on still submits: the
+        // taint flag, not the current mode, is the verdict for a finished
+        // listen, and earlier queued listens keep draining as before.
+        if (incognitoTainted) return
         val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
@@ -9154,6 +9249,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Sends a ListenBrainz "now playing" update for the current track. */
     private fun submitListenBrainzPlayingNow(song: Song, positionMs: Long, durationMs: Long?) {
+        if (!incognitoGate.canSync(incognitoNow())) return
         val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
@@ -9168,7 +9264,13 @@ class PlaybackService : MediaLibraryService() {
      * time so the helper stays a no-op whenever Resonance is switched off or
      * its server, username or API key is missing.
      */
-    private fun submitResonanceFinished(song: Song, startMs: Long, durationMs: Long?) {
+    private fun submitResonanceFinished(
+        song: Song,
+        startMs: Long,
+        durationMs: Long?,
+        incognitoTainted: Boolean = incognitoGate.currentPlayTainted,
+    ) {
+        if (incognitoTainted) return
         if (!isResonanceScrobbling()) return
         val endMs = System.currentTimeMillis()
         scope.launch {
@@ -9185,6 +9287,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Sends a Resonance "now playing" update for the current track. */
     private fun submitResonancePlayingNow(song: Song, positionMs: Long, durationMs: Long?) {
+        if (!incognitoGate.canSync(incognitoNow())) return
         if (!isResonanceScrobbling()) return
         val server = AppSettings.resonanceServer.value
         val username = AppSettings.resonanceUsername.value
@@ -9210,6 +9313,7 @@ class PlaybackService : MediaLibraryService() {
      * the queue dedupes the two, since both carry the play's start time.
      */
     private fun scheduleResonanceThreshold(song: Song, positionMs: Long, durationMs: Long?) {
+        if (!incognitoGate.canSync(incognitoNow())) return
         if (!isResonanceScrobbling()) return
         if (resonanceAlreadyCounted(listenBrainzStartMs)) return
         resonanceThresholdJob?.cancel()
@@ -9346,7 +9450,7 @@ class PlaybackService : MediaLibraryService() {
         // service scope: it is cancelled a few lines down, and the request
         // should still reach ListenBrainz.
         val lastSong = listenBrainzSong
-        if (lastSong != null && listenBrainzStartMs > 0L) {
+        if (lastSong != null && listenBrainzStartMs > 0L && !incognitoGate.currentPlayTainted) {
             val lbEnabled =
                 AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
             val lbToken = AppSettings.listenBrainzToken.value

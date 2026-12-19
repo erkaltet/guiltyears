@@ -2,6 +2,7 @@ package id.guiltyears.data.scrobbling
 
 import id.guiltyears.data.DebugLog as Log
 import id.guiltyears.data.model.Song
+import id.guiltyears.data.settings.IncognitoGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -12,6 +13,7 @@ import kotlin.math.roundToLong
 
 class ScrobbleManager(
     private val scope: CoroutineScope,
+    private val incognito: () -> Boolean = { false },
     var minSongDuration: Int = 30,
     var scrobbleDelayPercent: Float = 0.5f,
     var scrobbleDelaySeconds: Int = 180,
@@ -24,12 +26,44 @@ class ScrobbleManager(
     var useNowPlaying = true
     var usePrimaryArtistOnly = false
 
+    /** Incognito taint for the current play; see [IncognitoGate]. */
+    private val gate = IncognitoGate()
+    private var currentSongId: String? = null
+    private var taintedSongId: String? = null
+
     fun destroy() {
         scrobbleJob?.cancel()
         scrobbleRemainingMillis = 0L
         scrobbleTimerStartedAt = 0L
         songStartedAt = 0L
         songStarted = false
+        gate.reset()
+        currentSongId = null
+        taintedSongId = null
+    }
+
+    /**
+     * Incognito switched on mid-song: cancel the pending scrobble timer and
+     * taint the play, so neither the scrobble nor a now-playing update is
+     * sent for it even if Incognito is switched back off before it ends.
+     */
+    fun onIncognitoEnabled() {
+        gate.onIncognitoEnabled()
+        taintedSongId = currentSongId
+        stopScrobbleTimer()
+    }
+
+    /**
+     * A manager created mid-play inherits the service's taint verdict for
+     * the track already playing, so enabling Last.fm during an Incognito
+     * listen cannot make that listen scrobble after Incognito is turned off.
+     */
+    fun markPlayTainted(songId: String?) {
+        taintedSongId = songId
+        if (songId != null && songId == currentSongId) {
+            gate.onIncognitoEnabled()
+            stopScrobbleTimer()
+        }
     }
 
     fun onSongStart(
@@ -39,6 +73,10 @@ class ScrobbleManager(
         if (song == null) return
         songStartedAt = System.currentTimeMillis() / 1000
         songStarted = true
+        val alreadyTainted = song.videoId == taintedSongId
+        currentSongId = song.videoId
+        gate.onPlayStarted(incognito() || alreadyTainted)
+        if (!gate.canSync(incognito())) return
         startScrobbleTimer(song, durationMs)
         if (useNowPlaying) {
             updateNowPlaying(song)
@@ -56,6 +94,10 @@ class ScrobbleManager(
     fun onSongStop() {
         stopScrobbleTimer()
         songStarted = false
+        // The tainted play is over; a later replay of the same song is a
+        // new play and starts clean.
+        if (currentSongId == taintedSongId) taintedSongId = null
+        currentSongId = null
     }
 
     private fun startScrobbleTimer(
@@ -96,6 +138,7 @@ class ScrobbleManager(
     }
 
     private fun resumeScrobbleTimer(song: Song) {
+        if (!gate.canSync(incognito())) return
         if (scrobbleRemainingMillis <= 0) return
         scrobbleJob?.cancel()
         scrobbleTimerStartedAt = System.currentTimeMillis()
@@ -115,8 +158,12 @@ class ScrobbleManager(
     }
 
     private fun scrobbleSong(song: Song, durationSeconds: Int) {
+        if (!gate.canSync(incognito())) return
         val scrobbleArtist = song.artist.forScrobble()
         scope.launch {
+            // Re-checked inside the launch: Incognito may have been switched
+            // on between the timer firing and this coroutine running.
+            if (!gate.canSync(incognito())) return@launch
             // The listen is written to a durable queue before anything is sent:
             // a failed request used to mean a lost scrobble, so a commute with
             // no signal lost the whole commute. Delivery, retry and backoff are
@@ -137,8 +184,10 @@ class ScrobbleManager(
     }
 
     private fun updateNowPlaying(song: Song) {
+        if (!gate.canSync(incognito())) return
         val scrobbleArtist = song.artist.forScrobble()
         scope.launch {
+            if (!gate.canSync(incognito())) return@launch
             LastFM
                 .updateNowPlaying(
                     artist = scrobbleArtist,

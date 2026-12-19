@@ -3,6 +3,7 @@ package id.guiltyears.data.stats
 import id.guiltyears.data.YtMusicRepository
 import id.guiltyears.data.model.Song
 import id.guiltyears.data.model.durationMillis
+import id.guiltyears.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,6 +59,16 @@ object ListeningRecorder {
      */
     @Synchronized
     fun onSample(song: Song, durationMs: Long) {
+        // Incognito: forget the anchor entirely, so listening time from the
+        // private portion cannot carry over into the play-count threshold
+        // if Incognito is switched off mid-song. ListeningStats.record
+        // already drops the minutes; this drops the threshold credit too.
+        if (AppSettings.incognitoMode.value) {
+            currentId = null
+            playedThisTrack = 0L
+            playCounted = false
+            return
+        }
         val now = System.currentTimeMillis()
         if (song.videoId != currentId) {
             // A new track anchors the clock and contributes nothing yet — see

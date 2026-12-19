@@ -149,6 +149,11 @@ object PlaybackTracker {
      * two-minute mark is reported as two minutes rather than lost.
      */
     fun onTrackChanged(positionSeconds: Long) {
+        if (Innertube.incognito) {
+            session = null
+            opening = null
+            return
+        }
         val closing = session ?: return
         session = null
         scope.launch(TrackLog.about(closing.videoId)) {
@@ -165,6 +170,14 @@ object PlaybackTracker {
      * [REPORT_INTERVAL_SECONDS] of new audio.
      */
     fun onProgress(videoId: String, positionSeconds: Long) {
+        // Incognito switched on mid-song: the open session is dropped
+        // without another ping, so no watchtime from the private portion
+        // reaches the account history.
+        if (Innertube.incognito) {
+            session = null
+            opening = null
+            return
+        }
         val current = session ?: return
         if (current.videoId != videoId) return
         if (!current.atrSent && positionSeconds >= current.tracking.atrAfterSeconds) {
@@ -198,6 +211,11 @@ object PlaybackTracker {
      * is a teardown that is about to cancel everything in sight.
      */
     fun onPlaybackFinished(positionSeconds: Long) {
+        if (Innertube.incognito) {
+            session = null
+            opening = null
+            return
+        }
         val closing = session ?: return
         session = null
         scope.launch(TrackLog.about(closing.videoId)) {
@@ -260,8 +278,12 @@ object PlaybackTracker {
             // gets the same answer.
             return@withLock true
         }
+        if (Innertube.incognito) return@withLock true
         val fresh = Session(videoId, Innertube.newCpn(), tracking)
         val status = Innertube.pingPlayback(tracking.playbackUrl, fresh.cpn)
+        // Toggled on while the ping was in flight: that entry was created
+        // before Incognito, but no further watchtime may follow it.
+        if (Innertube.incognito) return@withLock true
         session = fresh
         _registeredPlays.value++
         TrackLog.d(TAG, "history entry created for $videoId (HTTP $status)")

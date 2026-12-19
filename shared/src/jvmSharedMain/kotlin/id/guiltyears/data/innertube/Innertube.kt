@@ -663,7 +663,7 @@ object Innertube {
      * The watch queue that YouTube Music would play after [videoId] — the
      * "RDAMVM" radio mix. Used to keep AutoPlay going past the last track.
      */
-    suspend fun next(videoId: String): JsonObject = postMusic("next") {
+    suspend fun next(videoId: String): JsonObject = postMusicForPlayback("next") {
         put("videoId", videoId)
         put("playlistId", "RDAMVM$videoId")
         put("isAudioOnly", true)
@@ -717,7 +717,7 @@ object Innertube {
      * button, which also carry their own seed [videoId] and [params].
      */
     suspend fun nextPlaylist(playlistId: String, videoId: String? = null, params: String? = null): JsonObject =
-        postMusic("next") {
+        postMusicForPlayback("next") {
             videoId?.let { put("videoId", it) }
             put("playlistId", playlistId)
             params?.let { put("params", it) }
@@ -725,7 +725,7 @@ object Innertube {
         }
 
     /** Timed caption transcript used as a last-resort lyrics source. */
-    suspend fun transcript(videoId: String): JsonObject = postMusic("get_transcript") {
+    suspend fun transcript(videoId: String): JsonObject = postMusicForPlayback("get_transcript") {
         // get_transcript expects a tiny protobuf: field 1, length, video id.
         val bytes = byteArrayOf(10, videoId.toByteArray().size.toByte()) + videoId.toByteArray()
         put("params", Base64.getEncoder().encodeToString(bytes))
@@ -1233,6 +1233,23 @@ object Innertube {
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
 
     // ---- Request plumbing ---------------------------------------------------
+
+    /**
+     * Playback-adjacent calls (watch queue, autoplay seed, transcript)
+     * carry the videoId being listened to, so while Incognito is on they
+     * go out anonymously like search does. Browse/Library reads stay
+     * authenticated: they read the account, they do not sync listening
+     * to it.
+     */
+    private suspend fun postMusicForPlayback(
+        endpoint: String,
+        bodyExtras: JsonObjectBuilder.() -> Unit,
+    ): JsonObject =
+        if (incognito) {
+            postMusicAnonymous(endpoint, bodyExtras = bodyExtras)
+        } else {
+            postMusic(endpoint, bodyExtras = bodyExtras)
+        }
 
     private suspend fun postMusic(
         endpoint: String,
