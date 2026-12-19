@@ -133,6 +133,7 @@ import id.guiltyears.playback.PlaybackPosition
 import id.guiltyears.sharedui.resources.*
 import id.guiltyears.data.LocaleTags
 import id.guiltyears.data.lyrics.CharGrowth
+import id.guiltyears.data.lyrics.KanaRomaji
 import id.guiltyears.data.lyrics.isGeniusSectionHeader
 import id.guiltyears.data.lyrics.GrowingWord
 import id.guiltyears.data.lyrics.LyricAlignment
@@ -3360,6 +3361,19 @@ internal fun rememberLyricsTranslation(
             LyricsTranslationUiState.Idle -> {
                 val source = lyrics.orEmpty()
                 if (source.isEmpty()) return@toggleRomanization
+                // Kana-heavy Japanese is answered on-device: instant,
+                // offline, no request. Kanji-heavy sheets fall through to
+                // the network romanizer, which can read the kanji — local
+                // conversion never fakes a reading. See KanaRomaji.
+                if (KanaRomaji.usableLocally(source)) {
+                    romanizationState = LyricsTranslationUiState.Ready(
+                        KanaRomaji.romanizeLines(source),
+                    )
+                    lyricsDisplayMode = LyricsDisplayMode.Romanized
+                    translationTransition++
+                    haptics.play(Haptic.ToggleOn)
+                    return@toggleRomanization
+                }
                 haptics.play(Haptic.Tap)
                 romanizationState = LyricsTranslationUiState.Loading
                 translationJob?.cancel()
