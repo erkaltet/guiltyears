@@ -278,6 +278,7 @@ fun Song.toSongBundle(): Bundle = bundleOf(
     "albumName" to albumName,
     "isVideo" to isVideo,
     "isVideoOrigin" to isVideoOrigin,
+    "trackKind" to trackKind.name,
     "setVideoId" to setVideoId,
     "fromAutoplay" to fromAutoplay,
     "radioName" to radioName,
@@ -326,6 +327,13 @@ fun songFromBundle(b: Bundle): Song {
         isExplicit = if (b.containsKey("isExplicit")) b.getBoolean("isExplicit") else null,
         queueTier = queueTier,
         queueEntryId = b.getString("queueEntryId"),
+        trackKind = b.getString("trackKind")?.let {
+            runCatching { id.guiltyears.data.model.TrackKind.valueOf(it) }.getOrNull()
+        } ?: if (b.getBoolean("isVideo")) {
+            id.guiltyears.data.model.TrackKind.MUSIC_VIDEO
+        } else {
+            id.guiltyears.data.model.TrackKind.SONG
+        },
     )
 }
 

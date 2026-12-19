@@ -29,6 +29,15 @@ data class ArtistRef(
     val browseId: String? = null,
 )
 
+/**
+ * What a row actually is, beyond [Song.isVideo]'s yes/no: a catalogue song, a
+ * music video, an ordinary video that wandered into a playlist, or a row the
+ * response didn't prove either way. Classified at parse time from the row's
+ * own `musicVideoType` and credits — see `TrackClassifier`. [UNKNOWN] is the
+ * conservative landing spot and stays playable everywhere.
+ */
+enum class TrackKind { SONG, MUSIC_VIDEO, NON_MUSIC_VIDEO, UNKNOWN }
+
 /** A playable YouTube Music track. */
 data class Song(
     val videoId: String,
@@ -154,6 +163,12 @@ data class Song(
      * non-history rows (e.g. search results, library).
      */
     val feedbackToken: String? = null,
+    /**
+     * [TrackKind] as classified where the row was parsed. Defaults from
+     * [isVideo] for rows built elsewhere (local files, downloads, older
+     * persisted queues), which is the best those rows can honestly say.
+     */
+    val trackKind: TrackKind = if (isVideo) TrackKind.MUSIC_VIDEO else TrackKind.SONG,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY

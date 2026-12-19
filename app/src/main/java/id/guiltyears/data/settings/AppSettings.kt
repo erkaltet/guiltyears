@@ -523,6 +523,14 @@ object AppSettings {
 
     /** Privacy: incognito disables local/remote history recording and uses anonymous playback/search. */
     val incognitoMode = MutableStateFlow(false)
+
+    /**
+     * Skip confidently-classified non-music videos (vlogs, gameplay) when a
+     * playlist plays. Off by default: the rows were put there by someone, and
+     * Playlist Doctor is where they get reviewed/removed. UNKNOWN rows are
+     * never skipped — see TrackClassifier.
+     */
+    val skipNonMusicVideos = MutableStateFlow(false)
     val hidePrivatePlaylists = MutableStateFlow(false)
     val privatePlaylists = MutableStateFlow<Set<String>>(emptySet())
     val privacyUnlockMethod = MutableStateFlow(PrivacyUnlockMethod.NONE)
@@ -1307,6 +1315,7 @@ object AppSettings {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
         incognitoMode.value = prefs.getBoolean(KEY_INCOGNITO_MODE, false)
+        skipNonMusicVideos.value = prefs.getBoolean(KEY_SKIP_NON_MUSIC_VIDEOS, false)
         id.guiltyears.data.innertube.Innertube.incognito = incognitoMode.value
         hidePrivatePlaylists.value = prefs.getBoolean(KEY_HIDE_PRIVATE_PLAYLISTS, false)
         privatePlaylists.value = prefs.getStringSet(KEY_PRIVATE_PLAYLISTS, emptySet())?.toSet() ?: emptySet()
@@ -1839,6 +1848,11 @@ object AppSettings {
         incognitoMode.value = value
         id.guiltyears.data.innertube.Innertube.incognito = value
         prefs.edit().putBoolean(KEY_INCOGNITO_MODE, value).apply()
+    }
+
+    fun setSkipNonMusicVideos(value: Boolean) {
+        skipNonMusicVideos.value = value
+        prefs.edit().putBoolean(KEY_SKIP_NON_MUSIC_VIDEOS, value).apply()
     }
 
     fun setHidePrivatePlaylists(value: Boolean) {
@@ -3004,6 +3018,7 @@ object AppSettings {
     private const val KEY_THEME_PALETTE = "theme_palette"
     private const val KEY_CUSTOM_THEME_COLOR = "custom_theme_color"
     private const val KEY_INCOGNITO_MODE = "incognito_mode"
+    private const val KEY_SKIP_NON_MUSIC_VIDEOS = "skip_non_music_videos"
     private const val KEY_HIDE_PRIVATE_PLAYLISTS = "hide_private_playlists"
     private const val KEY_PRIVATE_PLAYLISTS = "private_playlists"
     private const val KEY_PRIVACY_UNLOCK_METHOD = "privacy_unlock_method"

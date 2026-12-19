@@ -54,6 +54,13 @@ object LocalPlaylistStore {
                         albumId = sObj.optString("albumId", null).takeIf { !it.isNullOrBlank() && it != "null" },
                         albumName = sObj.optString("albumName", null).takeIf { !it.isNullOrBlank() && it != "null" },
                         isVideo = sObj.optBoolean("isVideo", false),
+                        trackKind = sObj.optString("trackKind", "").let {
+                            runCatching { id.guiltyears.data.model.TrackKind.valueOf(it) }.getOrNull()
+                        } ?: if (sObj.optBoolean("isVideo", false)) {
+                            id.guiltyears.data.model.TrackKind.MUSIC_VIDEO
+                        } else {
+                            id.guiltyears.data.model.TrackKind.SONG
+                        },
                     )
                     songs.add(song)
                 }
@@ -143,6 +150,7 @@ object LocalPlaylistStore {
                     sObj.put("albumId", song.albumId)
                     sObj.put("albumName", song.albumName)
                     sObj.put("isVideo", song.isVideo)
+                    sObj.put("trackKind", song.trackKind.name)
                     songsArray.put(sObj)
                 }
                 pObj.put("songs", songsArray)

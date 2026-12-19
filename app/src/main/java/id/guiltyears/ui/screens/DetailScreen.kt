@@ -1,6 +1,7 @@
 package id.guiltyears.ui.screens
 
 import id.guiltyears.ui.components.trackArtSize
+import android.content.Intent
 import android.os.Build
 import id.guiltyears.R
 
@@ -63,7 +64,11 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +82,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.draw.alpha
@@ -370,6 +376,11 @@ fun DetailScreen(
      * [ArtworkPalette] so it reads as this page rather than a sheet over it.
      */
     reorder: (@Composable (ArtworkPalette) -> Unit)? = null,
+    /**
+     * Playlist Doctor's batch removal, offered only on a playlist the account
+     * can edit. Null keeps the diagnosis read-only.
+     */
+    onRemoveSongs: ((List<Song>) -> Unit)? = null,
 ) {
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
     // A folder keeps its own sort — the one its top bar menu sets — rather
@@ -610,6 +621,17 @@ fun DetailScreen(
                         onArtistClick = onArtistClick.takeIf { folder == null },
                         onToggleLibrary = onToggleLibrary,
                         onDownloadAll = folder?.onDownload?.let { download -> { download(songs) } },
+                    )
+                }
+            }
+
+            if (page.type == BrowseType.PLAYLIST && songs.isNotEmpty() && folder == null) {
+                item(key = "playlist-doctor") {
+                    PlaylistDoctorRow(
+                        page = page,
+                        songs = songs,
+                        palette = palette,
+                        onRemoveSongs = onRemoveSongs,
                     )
                 }
             }
@@ -2535,5 +2557,197 @@ private fun List<Song>.playtime(): String? {
         minutes <= 0 -> null
         minutes < 60 -> stringResource(R.string.minutes_short, minutes.toInt())
         else -> stringResource(R.string.hours_minutes_short, (minutes / 60).toInt(), (minutes % 60).toInt())
+    }
+}
+
+/**
+ * Playlist Doctor: one quiet row under a playlist's header naming what the
+ * diagnosis found, opening a dialog with the lists and — on a playlist the
+ * account can edit — confirmed batch removal. Diagnosis is pure local work
+ * over rows already on screen; nothing here fetches. Unknown rows are listed
+ * for review and never offered for removal: the response didn't prove them
+ * non-music, so the app doesn't act as if it had.
+ */
+@Composable
+private fun PlaylistDoctorRow(
+    page: DetailPage,
+    songs: List<Song>,
+    palette: ArtworkPalette,
+    onRemoveSongs: ((List<Song>) -> Unit)?,
+) {
+    val diagnosis = remember(songs) { id.guiltyears.data.PlaylistDoctor.diagnose(songs) }
+    var open by remember(page.browseId) { mutableStateOf(false) }
+    val summary = when {
+        diagnosis.isClean -> stringResource(R.string.playlist_doctor_clean, diagnosis.total)
+        else -> stringResource(
+            R.string.playlist_doctor_summary,
+            diagnosis.duplicates.size,
+            diagnosis.nonMusicVideos.size,
+            diagnosis.unknown.size,
+        )
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { open = true }
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.playlist_doctor),
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.onBackground,
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.onBackgroundVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.MoreVert,
+            contentDescription = stringResource(R.string.playlist_doctor),
+            tint = palette.onBackgroundVariant,
+        )
+    }
+    if (open) {
+        PlaylistDoctorDialog(
+            page = page,
+            songs = songs,
+            diagnosis = diagnosis,
+            onRemoveSongs = onRemoveSongs,
+            onDismiss = { open = false },
+        )
+    }
+}
+
+@Composable
+private fun PlaylistDoctorDialog(
+    page: DetailPage,
+    songs: List<Song>,
+    diagnosis: id.guiltyears.data.PlaylistDiagnosis,
+    onRemoveSongs: ((List<Song>) -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var confirmRemoval by remember(page.browseId) { mutableStateOf<List<Song>?>(null) }
+    val removable = onRemoveSongs != null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.playlist_doctor)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (diagnosis.isClean) {
+                    Text(stringResource(R.string.playlist_doctor_clean, diagnosis.total))
+                }
+                DoctorSection(
+                    title = stringResource(R.string.playlist_doctor_duplicates, diagnosis.duplicates.size),
+                    rows = diagnosis.duplicates,
+                    actionLabel = stringResource(R.string.playlist_doctor_remove_duplicates)
+                        .takeIf { removable && diagnosis.duplicates.isNotEmpty() },
+                    onAction = { confirmRemoval = diagnosis.duplicates },
+                )
+                DoctorSection(
+                    title = stringResource(R.string.playlist_doctor_non_music, diagnosis.nonMusicVideos.size),
+                    rows = diagnosis.nonMusicVideos,
+                    actionLabel = stringResource(R.string.playlist_doctor_remove_non_music)
+                        .takeIf { removable && diagnosis.nonMusicVideos.isNotEmpty() },
+                    onAction = { confirmRemoval = diagnosis.nonMusicVideos },
+                )
+                DoctorSection(
+                    title = stringResource(R.string.playlist_doctor_unknown, diagnosis.unknown.size),
+                    rows = diagnosis.unknown,
+                    actionLabel = null,
+                    onAction = {},
+                )
+                if (!removable && (diagnosis.duplicates.isNotEmpty() || diagnosis.nonMusicVideos.isNotEmpty())) {
+                    Text(
+                        text = stringResource(R.string.playlist_doctor_read_only),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val backup = id.guiltyears.data.PlaylistDoctor.backupText(page.title, songs)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, page.title)
+                        putExtra(Intent.EXTRA_TEXT, backup)
+                    }
+                    context.startActivity(Intent.createChooser(send, page.title))
+                },
+            ) {
+                Text(stringResource(R.string.playlist_doctor_backup))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+    confirmRemoval?.let { rows ->
+        AlertDialog(
+            onDismissRequest = { confirmRemoval = null },
+            title = { Text(stringResource(R.string.playlist_doctor_confirm_title, rows.size)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    rows.forEach { song ->
+                        Text("• ${song.title} — ${song.artist}")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRemoveSongs?.invoke(rows)
+                        confirmRemoval = null
+                        onDismiss()
+                    },
+                ) {
+                    Text(stringResource(R.string.remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoval = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DoctorSection(
+    title: String,
+    rows: List<Song>,
+    actionLabel: String?,
+    onAction: () -> Unit,
+) {
+    if (rows.isEmpty()) return
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+    )
+    rows.take(20).forEach { song ->
+        Text(
+            text = "• ${song.title} — ${song.artist}",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    if (rows.size > 20) {
+        Text(
+            text = stringResource(R.string.playlist_doctor_more, rows.size - 20),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    if (actionLabel != null) {
+        TextButton(onClick = onAction) { Text(actionLabel) }
     }
 }

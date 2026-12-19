@@ -1,6 +1,7 @@
 package id.guiltyears.data.innertube
 
 import id.guiltyears.auth.normalizeDataSyncId
+import id.guiltyears.data.TrackClassifier
 import id.guiltyears.data.model.Account
 import id.guiltyears.data.model.AccountChannel
 import id.guiltyears.data.model.ArtistNameIndex
@@ -849,11 +850,13 @@ object InnertubeParser {
 
         val thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer")
             .o("thumbnail").a("thumbnails")
+        val rawVideoType = renderer.musicVideoType()
         val videoType = if (renderer.isPodcastEpisode() && !episode) {
             true
         } else {
-            renderer.musicVideoType().asVideoOrNull()
+            rawVideoType.asVideoOrNull()
         }
+        val allArtists = completeArtistCredits(artist.orEmpty(), credits.artists.ifEmpty { fallback.artists })
 
         return Song(
             videoId = videoId,
@@ -871,7 +874,7 @@ object InnertubeParser {
             thumbnailUrl = thumbnails.best(),
             durationText = duration,
             artistId = credits.artistId ?: fallback.artistId,
-            artists = completeArtistCredits(artist.orEmpty(), credits.artists.ifEmpty { fallback.artists }),
+            artists = allArtists,
             albumId = credits.albumId ?: fallback.albumId,
             albumName = credits.albumName ?: fallback.albumName,
             // Only playlist rows carry one; on an album or a search hit this
@@ -887,6 +890,17 @@ object InnertubeParser {
             // and a "video" is dropped from the All tab's results.
             isVideo = !episode && (rowType == "video" || (videoType ?: thumbnails.isNotSquare())),
             isPodcast = episode,
+            // The MV-vs-ordinary-video split isVideo can't express, from the
+            // same response — see TrackClassifier. No extra request.
+            trackKind = TrackClassifier.classify(
+                musicVideoType = rawVideoType,
+                hasArtistCredit = credits.artistId != null ||
+                    allArtists.any { it.browseId != null } ||
+                    fallback.artistId != null,
+                hasAlbumCredit = (credits.albumId ?: fallback.albumId) != null,
+                rowSaysVideo = rowType == "video",
+                isPodcastEpisode = episode,
+            ),
             isExplicit = renderer.hasExplicitBadge(),
             // Extract the "Remove from history" feedback token from the row's menu, if present.
             feedbackToken = extractFeedbackToken(renderer),
@@ -994,8 +1008,9 @@ object InnertubeParser {
         }
         val thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer")
             .o("thumbnail").a("thumbnails")
-        val videoType = renderer.o("onTap").o("watchEndpoint")
-            .watchMusicVideoType().asVideoOrNull()
+        val rawVideoType = renderer.o("onTap").o("watchEndpoint").watchMusicVideoType()
+        val videoType = rawVideoType.asVideoOrNull()
+        val cardArtists = completeArtistCredits(artist.orEmpty(), credits.artists)
 
         return Song(
             videoId = videoId,
@@ -1007,10 +1022,16 @@ object InnertubeParser {
             thumbnailUrl = thumbnails.best(),
             durationText = duration,
             artistId = credits.artistId,
-            artists = completeArtistCredits(artist.orEmpty(), credits.artists),
+            artists = cardArtists,
             albumId = credits.albumId,
             albumName = credits.albumName,
             isVideo = rowType == "video" || (videoType ?: thumbnails.isNotSquare()),
+            trackKind = TrackClassifier.classify(
+                musicVideoType = rawVideoType,
+                hasArtistCredit = credits.artistId != null || cardArtists.any { it.browseId != null },
+                hasAlbumCredit = credits.albumId != null,
+                rowSaysVideo = rowType == "video",
+            ),
             isExplicit = renderer["subtitleBadges"].hasExplicitBadge(),
         )
     }
@@ -1513,6 +1534,11 @@ object InnertubeParser {
             // matching music video is "Artist • 417M views • 2.4M likes".
             isVideo = byline.any { it.contains("views", ignoreCase = true) },
             isPodcast = renderer.musicVideoType() == MUSIC_VIDEO_TYPE_PODCAST_EPISODE,
+            trackKind = TrackClassifier.classify(
+                musicVideoType = renderer.musicVideoType(),
+                hasArtistCredit = credits.artistId != null,
+                hasAlbumCredit = credits.albumId != null,
+            ),
             isExplicit = renderer.hasExplicitBadge(),
         )
     }

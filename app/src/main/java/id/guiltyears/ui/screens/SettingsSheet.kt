@@ -296,6 +296,7 @@ fun SettingsScreen(
     val customThemeColor by AppSettings.customThemeColor.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
     val incognitoMode by AppSettings.incognitoMode.collectAsStateWithLifecycle()
+    val skipNonMusicVideos by AppSettings.skipNonMusicVideos.collectAsStateWithLifecycle()
     val hidePrivatePlaylists by AppSettings.hidePrivatePlaylists.collectAsStateWithLifecycle()
     val privatePlaylists by AppSettings.privatePlaylists.collectAsStateWithLifecycle()
     val privacyUnlockMethod by AppSettings.privacyUnlockMethod.collectAsStateWithLifecycle()
@@ -1760,6 +1761,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setIncognitoMode(!incognitoMode) },
+                )
+            }
+            val skipNonMusicTitle = stringResource(R.string.skip_non_music_videos)
+            row(skipNonMusicTitle, "playlist", "video", "skip", "non-music", "doctor") {
+                SettingsRow(
+                    icon = Icons.Rounded.VisibilityOff,
+                    title = skipNonMusicTitle,
+                    subtitle = stringResource(R.string.skip_non_music_videos_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = skipNonMusicVideos,
+                            onCheckedChange = AppSettings::setSkipNonMusicVideos,
+                        )
+                    },
+                    onClick = { AppSettings.setSkipNonMusicVideos(!skipNonMusicVideos) },
                 )
             }
             val disguiseTitle = stringResource(R.string.disguise_calculator)

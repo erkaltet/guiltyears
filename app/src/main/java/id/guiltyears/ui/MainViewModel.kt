@@ -1340,6 +1340,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Playlist Doctor's batch removal: many rows out in one request, using the
+     * same per-entry ids as [removeFromPlaylist]. Rows without a set-video-id
+     * can't be named to the edit endpoint and are left alone.
+     */
+    fun removeSongsFromPlaylist(browseId: String, songs: List<Song>) {
+        val entries = songs.mapNotNull { song -> song.setVideoId?.let { it to song.videoId } }
+        if (entries.isEmpty()) return
+        if (!requireSignIn()) return
+        val playlistId = browseId.removePrefix("VL")
+        val removedIds = entries.map { it.first }.toSet()
+        viewModelScope.launch {
+            YtMusicRepository.removeFromPlaylist(playlistId, entries).fold(
+                onSuccess = {
+                    libraryStale = true
+                    _detailStack.value = _detailStack.value.map { page ->
+                        val pageSongs = (page.songs as? UiState.Success)?.data
+                        if (page.browseId != browseId || pageSongs == null) {
+                            page
+                        } else {
+                            page.copy(
+                                songs = UiState.Success(
+                                    pageSongs.filterNot { it.setVideoId in removedIds },
+                                ),
+                            )
+                        }
+                    }
+                },
+                onFailure = {},
+            )
+        }
+    }
+
+    /**
      * Adds one of [DetailPage.suggestedSongs] to the playlist it was suggested
      * for: out of that section, and into the track list above it.
      *

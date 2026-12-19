@@ -3512,8 +3512,25 @@ private fun GuiltyEarsApp(
                                     ?.let { (it.songs as? UiState.Success)?.data.orEmpty() }
                                     ?.map(withAlbum)
                                     ?.takeIf { it.isNotEmpty() }
-                                val queue = latestSongs ?: songs.map(withAlbum)
-                                if (queue.isEmpty()) return
+                                val fullQueue = latestSongs ?: songs.map(withAlbum)
+                                if (fullQueue.isEmpty()) return
+                                // Skip-non-music (opt-in): confidently ordinary
+                                // videos leave the queue, except the row just
+                                // tapped — tapping it was the choice. Filtering
+                                // breaks the bounded-context contract, so a
+                                // filtered queue plays as a plain list.
+                                val queue = if (
+                                    AppSettings.skipNonMusicVideos.value &&
+                                    page.type == BrowseType.PLAYLIST
+                                ) {
+                                    fullQueue.filter { song ->
+                                        song.trackKind != id.guiltyears.data.model.TrackKind.NON_MUSIC_VIDEO ||
+                                            song.contextEntryKey() == selected?.contextEntryKey()
+                                    }.ifEmpty { fullQueue }
+                                } else {
+                                    fullQueue
+                                }
+                                val filtered = queue.size != fullQueue.size
                                 val queueIndex = selected?.let { tapped ->
                                     queue.indexOfFirst { it.contextEntryKey() == tapped.contextEntryKey() }
                                 }?.takeIf { it >= 0 } ?: index
@@ -3521,8 +3538,12 @@ private fun GuiltyEarsApp(
                                     queue,
                                     queueIndex.coerceIn(queue.indices),
                                     source,
-                                    boundedContext = useBounded,
-                                    continuationToken = latestPage?.continuation ?: page.continuation,
+                                    boundedContext = useBounded && !filtered,
+                                    continuationToken = if (filtered) {
+                                        null
+                                    } else {
+                                        latestPage?.continuation ?: page.continuation
+                                    },
                                 )
                             }
                             // This page's songs being rearranged, drawn in place of its list.
@@ -3610,6 +3631,11 @@ private fun GuiltyEarsApp(
                                 },
                                 songSort = songSort,
                                 folder = folder,
+                                onRemoveSongs = if (viewModel.editablePlaylist(page.browseId) != null) {
+                                    { rows -> viewModel.removeSongsFromPlaylist(page.browseId, rows) }
+                                } else {
+                                    null
+                                },
                                 contentPadding = listPadding,
                                 reorder = if (reordering != null) {
                                     { palette ->
