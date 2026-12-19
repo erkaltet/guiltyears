@@ -1601,6 +1601,12 @@
     <string name="app_icon_calculator">Calculator</string>
     <string name="incognito_mode">Incognito mode</string>
     <string name="incognito_mode_subtitle">Plays and searches anonymously without signing you out; nothing syncs to YouTube history, scrobblers, Discord, or local history</string>
+    <string name="lite_mode">Lite Mode</string>
+    <string name="lite_mode_subtitle">Reduce animation and blur, no glass or canvas, artwork capped at 384px. Turning it off lifts the artwork cap; the individual switches stay as set</string>
+    <string name="lite_mode_info">Memory and cache</string>
+    <string name="lite_mode_info_subtitle">Measured once, when opened</string>
+    <string name="lite_mode_info_measuring">Measuring…</string>
+    <string name="lite_mode_info_body">App memory: %1$d MB of %2$d MB\nCache on disk: %3$s MB</string>
     <string name="playlist_doctor">Playlist Doctor</string>
     <string name="playlist_doctor_clean">%1$d tracks, nothing to fix</string>
     <string name="playlist_doctor_summary">%1$d duplicates · %2$d non-music videos · %3$d to review</string>

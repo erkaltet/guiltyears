@@ -266,6 +266,7 @@ fun SettingsScreen(
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
     val keepScreenOn by AppSettings.keepScreenOn.collectAsStateWithLifecycle()
+    val liteMode by AppSettings.liteMode.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
@@ -304,6 +305,7 @@ fun SettingsScreen(
     val autoBackupEnabled by AppSettings.autoBackupEnabled.collectAsStateWithLifecycle()
     val autoSyncEnabled by AppSettings.autoSyncEnabled.collectAsStateWithLifecycle()
     var showSetPinDialog by remember { mutableStateOf(false) }
+    var showLiteInfo by remember { mutableStateOf(false) }
     var showVerifyPinDialog by remember { mutableStateOf(false) }
     var pendingPrivacyAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val deviceCredentialLauncher = rememberLauncherForActivityResult(
@@ -1401,6 +1403,31 @@ fun SettingsScreen(
                     subtitle = appFont.description(),
                     value = appFont.localizedLabel(),
                     onClick = { onOpenChoice(SettingsChoiceKind.FONT) },
+                )
+            }
+            val liteModeTitle = stringResource(R.string.lite_mode)
+            row(liteModeTitle, "lite", "performance", "battery", "light", "fast") {
+                SettingsRow(
+                    icon = SfIcons.BlurOff,
+                    title = liteModeTitle,
+                    subtitle = stringResource(R.string.lite_mode_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = liteMode,
+                            onCheckedChange = AppSettings::setLiteMode,
+                        )
+                    },
+                    onClick = { AppSettings.setLiteMode(!liteMode) },
+                )
+            }
+            val liteInfoTitle = stringResource(R.string.lite_mode_info)
+            row(liteInfoTitle, "memory", "ram", "cache", "lite") {
+                SettingsRow(
+                    icon = SfIcons.Storage,
+                    title = liteInfoTitle,
+                    subtitle = stringResource(R.string.lite_mode_info_subtitle),
+                    trailing = { Chevron() },
+                    onClick = { showLiteInfo = true },
                 )
             }
             val reduceAnimationTitle = stringResource(R.string.reduce_animation)
@@ -2509,6 +2536,40 @@ fun SettingsScreen(
                 .padding(top = 24.dp, bottom = 8.dp),
         )
         }
+    }
+
+    if (showLiteInfo) {
+        // Read once, when opened — no polling, nothing updates behind the
+        // dialog. Cache size walks cacheDir on IO; memory is the process heap.
+        var liteInfoText by remember { mutableStateOf<String?>(null) }
+        val measuringText = stringResource(R.string.lite_mode_info_measuring)
+        LaunchedEffect(Unit) {
+            liteInfoText = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val runtime = Runtime.getRuntime()
+                val usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
+                val maxMb = runtime.maxMemory() / (1024 * 1024)
+                val cacheBytes = runCatching {
+                    context.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                }.getOrDefault(0L)
+                val cacheMb = cacheBytes / (1024.0 * 1024.0)
+                context.getString(
+                    R.string.lite_mode_info_body,
+                    usedMb,
+                    maxMb,
+                    String.format(java.util.Locale.ROOT, "%.1f", cacheMb),
+                )
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showLiteInfo = false },
+            title = { Text(stringResource(R.string.lite_mode_info)) },
+            text = { Text(liteInfoText ?: measuringText) },
+            confirmButton = {
+                TextButton(onClick = { showLiteInfo = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+        )
     }
 
     if (showSetPinDialog) {

@@ -327,13 +327,28 @@ fun String?.durationMillis(): Long {
     return (seconds * 1_000).coerceAtLeast(0L)
 }
 
+/**
+ * Lite Mode's artwork ceiling, set by the app's settings. A plain volatile
+ * rather than a flow: [artworkAt] is called while composing rows and must
+ * stay a pure string rewrite, and already-loaded covers simply keep their
+ * size until they reload.
+ */
+object ArtworkBudget {
+    @Volatile
+    var maxPx: Int? = null
+}
+
 /** As [Song.artworkAt], for artwork that isn't a track's. */
 fun String?.artworkAt(px: Int): String? {
     if (this == null) return null
-    val sized = this.replace(SIZE_HINT, "w$px-h$px")
+    // Lite Mode's ceiling, applied here because every artwork request in the
+    // app funnels through this one function. Null (the default) is no cap;
+    // the check is one volatile read per image request.
+    val capped = ArtworkBudget.maxPx?.let { minOf(px, it) } ?: px
+    val sized = this.replace(SIZE_HINT, "w$capped-h$capped")
     return when {
-        isGoogleImageHost(this) -> sized.replace(PARAM_SIZE_HINT, "=s$px")
-        isYouTubeThumbnailHost(this) -> upgradeYouTubeThumbnail(sized, px)
+        isGoogleImageHost(this) -> sized.replace(PARAM_SIZE_HINT, "=s$capped")
+        isYouTubeThumbnailHost(this) -> upgradeYouTubeThumbnail(sized, capped)
         else -> sized
     }
 }

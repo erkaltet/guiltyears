@@ -107,6 +107,32 @@ class ModelsTest {
     }
 
     @Test
+    fun artworkBudgetCapsEveryRequest() {
+        try {
+            ArtworkBudget.maxPx = 384
+            assertEquals(
+                "https://example.test/w384-h384.jpg",
+                "https://example.test/w120-h120.jpg".artworkAt(1080),
+            )
+            assertEquals(
+                "https://yt3.ggpht.com/ytc/AIdro_x123=s384-c-k-c0x00ffffff-no-rj",
+                "https://yt3.ggpht.com/ytc/AIdro_x123=s88-c-k-c0x00ffffff-no-rj".artworkAt(1080),
+            )
+            // Under the cap, requests pass through unchanged.
+            assertEquals(
+                "https://example.test/w160-h160.jpg",
+                "https://example.test/w120-h120.jpg".artworkAt(160),
+            )
+        } finally {
+            ArtworkBudget.maxPx = null
+        }
+        assertEquals(
+            "https://example.test/w1080-h1080.jpg",
+            "https://example.test/w120-h120.jpg".artworkAt(1080),
+        )
+    }
+
+    @Test
     fun songShelvesAndAFewSharedAlbumsAreKept() {
         val recents = HomeShelf("Recents", (1..10).map { song("s$it") })
         val listenAgain = HomeShelf("Listen again", (1..10).map { song("s$it") } + album("a1") + album("a2"))

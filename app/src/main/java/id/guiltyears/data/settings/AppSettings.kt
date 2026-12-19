@@ -531,6 +531,16 @@ object AppSettings {
      * never skipped — see TrackClassifier.
      */
     val skipNonMusicVideos = MutableStateFlow(false)
+
+    /**
+     * Lite Mode: one switch bundling the existing light-runtime settings
+     * (reduce animation/blur, no glass/canvas/blend) plus an artwork size
+     * ceiling. Turning it off only lifts the ceiling; the individual
+     * switches stay where Lite Mode put them, for the user to re-tune.
+     * Re-enabling animation or blur by hand turns Lite Mode off, since the
+     * bundle no longer holds.
+     */
+    val liteMode = MutableStateFlow(false)
     val hidePrivatePlaylists = MutableStateFlow(false)
     val privatePlaylists = MutableStateFlow<Set<String>>(emptySet())
     val privacyUnlockMethod = MutableStateFlow(PrivacyUnlockMethod.NONE)
@@ -1316,6 +1326,8 @@ object AppSettings {
         }.getOrDefault(AppFont.DEFAULT)
         incognitoMode.value = prefs.getBoolean(KEY_INCOGNITO_MODE, false)
         skipNonMusicVideos.value = prefs.getBoolean(KEY_SKIP_NON_MUSIC_VIDEOS, false)
+        liteMode.value = prefs.getBoolean(KEY_LITE_MODE, false)
+        id.guiltyears.data.model.ArtworkBudget.maxPx = if (liteMode.value) LITE_ARTWORK_MAX_PX else null
         id.guiltyears.data.innertube.Innertube.incognito = incognitoMode.value
         hidePrivatePlaylists.value = prefs.getBoolean(KEY_HIDE_PRIVATE_PLAYLISTS, false)
         privatePlaylists.value = prefs.getStringSet(KEY_PRIVATE_PLAYLISTS, emptySet())?.toSet() ?: emptySet()
@@ -1850,6 +1862,32 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_INCOGNITO_MODE, value).apply()
     }
 
+    fun setLiteMode(value: Boolean) {
+        liteMode.value = value
+        id.guiltyears.data.model.ArtworkBudget.maxPx = if (value) LITE_ARTWORK_MAX_PX else null
+        val editor = prefs.edit().putBoolean(KEY_LITE_MODE, value)
+        if (value) {
+            reduceAnimation.value = true
+            reduceDynamicBlur.value = true
+            liquidGlass.value = false
+            progressiveBlur.value = false
+            lyricsBlur.value = false
+            animatedCanvas.value = false
+            disableBlendEffects.value = true
+            highPerformanceMode.value = false
+            editor
+                .putBoolean(KEY_REDUCE_ANIMATION, true)
+                .putBoolean(KEY_REDUCE_BLUR, true)
+                .putBoolean(KEY_LIQUID_GLASS, false)
+                .putBoolean(KEY_PROGRESSIVE_BLUR, false)
+                .putBoolean(KEY_LYRICS_BLUR, false)
+                .putBoolean(KEY_ANIMATED_CANVAS, false)
+                .putBoolean(KEY_DISABLE_BLEND_EFFECTS, true)
+                .putBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
+        }
+        editor.apply()
+    }
+
     fun setSkipNonMusicVideos(value: Boolean) {
         skipNonMusicVideos.value = value
         prefs.edit().putBoolean(KEY_SKIP_NON_MUSIC_VIDEOS, value).apply()
@@ -1906,6 +1944,7 @@ object AppSettings {
 
     fun setReduceAnimation(value: Boolean) {
         reduceAnimation.value = value
+        if (!value && liteMode.value) setLiteMode(false)
         if (value) highPerformanceMode.value = false
         val editor = prefs.edit().putBoolean(KEY_REDUCE_ANIMATION, value)
         if (value) editor.putBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
@@ -2036,6 +2075,7 @@ object AppSettings {
 
     fun setReduceDynamicBlur(value: Boolean) {
         reduceDynamicBlur.value = value
+        if (!value && liteMode.value) setLiteMode(false)
         if (value) highPerformanceMode.value = false
         val editor = prefs.edit().putBoolean(KEY_REDUCE_BLUR, value)
         if (value) editor.putBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
@@ -2058,6 +2098,7 @@ object AppSettings {
     }
 
     fun setHighPerformanceMode(value: Boolean) {
+        if (value && liteMode.value) setLiteMode(false)
         highPerformanceMode.value = value
         if (value) {
             reduceAnimation.value = false
@@ -3019,6 +3060,10 @@ object AppSettings {
     private const val KEY_CUSTOM_THEME_COLOR = "custom_theme_color"
     private const val KEY_INCOGNITO_MODE = "incognito_mode"
     private const val KEY_SKIP_NON_MUSIC_VIDEOS = "skip_non_music_videos"
+    private const val KEY_LITE_MODE = "lite_mode"
+
+    /** Artwork ceiling while Lite Mode is on: sharp on rows/cards, cheap full-screen. */
+    private const val LITE_ARTWORK_MAX_PX = 384
     private const val KEY_HIDE_PRIVATE_PLAYLISTS = "hide_private_playlists"
     private const val KEY_PRIVATE_PLAYLISTS = "private_playlists"
     private const val KEY_PRIVACY_UNLOCK_METHOD = "privacy_unlock_method"
