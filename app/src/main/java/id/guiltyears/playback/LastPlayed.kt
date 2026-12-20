@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import id.guiltyears.data.model.Song
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /**
  * A bounded queue snapshot for restoring playback after process death.
@@ -12,6 +14,15 @@ import kotlinx.serialization.json.Json
  * Queue contents are serialized only when Media3 reports that the playlist
  * changed. The frequently changing index and position are stored separately as
  * primitives, so progress sampling never walks or serializes the song list.
+ *
+ * The encode itself runs on a background writer, coalesced: [saveQueue] is
+ * called from the main thread on every timeline change, and a burst of
+ * queue edits used to pay a full JSON encode of up to 76 tracks per edit,
+ * on the thread drawing the player. Only the newest snapshot is encoded,
+ * mirroring BoundedContextPersistence. [saveQueueImmediately] and the
+ * clears stay synchronous — they mark boundaries a stale snapshot must
+ * not cross — and bump a generation so a queued encode from before the
+ * boundary is dropped rather than landing after it.
  */
 object LastPlayed {
 
@@ -19,6 +30,28 @@ object LastPlayed {
 
     private lateinit var prefs: SharedPreferences
     private val json = Json { ignoreUnknownKeys = true }
+
+    private var writer: Executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "last-played-save").apply { isDaemon = true }
+    }
+
+    /** The newest snapshot waiting to be encoded, and the generation it belongs to. */
+    private var pending: Pair<StoredQueue, Int>? = null
+    private var pendingGeneration = 0L
+
+    /** Bumped by every clear and synchronous write; see the class doc. */
+    private var generation = 0L
+
+    /**
+     * Bumped by [savePlaybackState]. The scalars it writes are relative to
+     * the newest queue window, so when a queued encode lands after them it
+     * must not overwrite their index with the one captured at [saveQueue]
+     * time — it writes the queue only and leaves the scalars standing.
+     */
+    private var scalarWrites = 0L
+
+    /** Whether the writer is mid-encode; [load] waits for it. Guarded by `this`. */
+    private var flushing = false
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -42,13 +75,57 @@ object LastPlayed {
         val stored = StoredQueue(
             tracks = songs.subList(bounds.first, bounds.last + 1).map { StoredTrack.from(it) },
         )
-        val encoded = runCatching {
-            json.encodeToString(StoredQueue.serializer(), stored)
-        }.getOrNull() ?: return
-        prefs.edit()
-            .putString(KEY_QUEUE, encoded)
-            .putInt(KEY_INDEX, safeIndex - bounds.first)
-            .apply()
+        val queued = synchronized(this) {
+            val alreadyQueued = pending != null
+            pending = stored to (safeIndex - bounds.first)
+            pendingGeneration = generation
+            alreadyQueued
+        }
+        if (!queued) writer.execute(::flushPending)
+    }
+
+    /** Encodes and stores whatever is newest; runs on the writer thread. */
+    private fun flushPending() {
+        val (next, startedAt, scalarsAtStart) = synchronized(this) {
+            val snapshot = pending ?: return
+            pending = null
+            flushing = true
+            Triple(snapshot, pendingGeneration, scalarWrites)
+        }
+        try {
+            val encoded = runCatching {
+                json.encodeToString(StoredQueue.serializer(), next.first)
+            }.getOrNull() ?: return
+            synchronized(this) {
+                // A clear or synchronous boundary landed while encoding:
+                // this snapshot is from before it and must not resurrect.
+                if (startedAt != generation) return
+                val edit = prefs.edit().putString(KEY_QUEUE, encoded)
+                if (scalarsAtStart == scalarWrites) edit.putInt(KEY_INDEX, next.second)
+                edit.apply()
+            }
+        } finally {
+            synchronized(this) {
+                flushing = false
+                (this as Object).notifyAll()
+            }
+        }
+    }
+
+    /**
+     * Lands a queued snapshot now, on the caller's thread. Only [load]
+     * asks: a reader must see the newest queue, not the one before it.
+     * That costs the encode [saveQueue] deferred, but only when a load
+     * actually races a pending save, which the restore paths do once.
+     */
+    private fun flushPendingNow() {
+        // Wait out a writer mid-encode first: its snapshot is already
+        // taken off `pending`, and reading past it would hand back the
+        // queue before the newest one.
+        synchronized(this) {
+            while (flushing) (this as Object).wait()
+        }
+        flushPending()
     }
 
     /**
@@ -57,6 +134,10 @@ object LastPlayed {
      * that boundary would be worse than the small cost of a synchronous write.
      */
     fun saveQueueImmediately(songs: List<Song>, index: Int, positionMs: Long) {
+        synchronized(this) {
+            generation += 1
+            pending = null
+        }
         if (songs.isEmpty()) {
             clearImmediately()
             return
@@ -69,16 +150,21 @@ object LastPlayed {
         val encoded = runCatching {
             json.encodeToString(StoredQueue.serializer(), stored)
         }.getOrNull() ?: return
-        prefs.edit()
-            .putString(KEY_QUEUE, encoded)
-            .putInt(KEY_INDEX, safeIndex - bounds.first)
-            .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
-            .commit()
+        synchronized(this) {
+            prefs.edit()
+                .putString(KEY_QUEUE, encoded)
+                .putInt(KEY_INDEX, safeIndex - bounds.first)
+                .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
+                .commit()
+        }
     }
 
     /** Update only cheap scalar state; this performs no queue conversion or JSON work. */
     fun savePlaybackState(index: Int, positionMs: Long) {
-        if (!prefs.contains(KEY_QUEUE)) return
+        synchronized(this) {
+            scalarWrites += 1
+            if (pending == null && !prefs.contains(KEY_QUEUE)) return
+        }
         prefs.edit()
             .putInt(KEY_INDEX, index.coerceAtLeast(0))
             .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
@@ -86,6 +172,7 @@ object LastPlayed {
     }
 
     fun load(): Snapshot? {
+        flushPendingNow()
         val raw = prefs.getString(KEY_QUEUE, null) ?: return null
         val stored = runCatching { json.decodeFromString<StoredQueue>(raw) }.getOrNull()
             ?: return null
@@ -109,12 +196,20 @@ object LastPlayed {
     }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        synchronized(this) {
+            generation += 1
+            pending = null
+            prefs.edit().clear().apply()
+        }
     }
 
     /** Remove a stale queue before another one is installed. */
     fun clearImmediately() {
-        prefs.edit().clear().commit()
+        synchronized(this) {
+            generation += 1
+            pending = null
+            prefs.edit().clear().commit()
+        }
     }
 
     @Serializable

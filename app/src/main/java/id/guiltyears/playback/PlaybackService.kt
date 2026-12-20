@@ -359,7 +359,22 @@ class PlaybackService : MediaLibraryService() {
     private var sessionFacade: StableSessionPlayer? = null
     private val searchRanked = ConcurrentHashMap<String, List<SearchResult>>()
     private val searchEmptyAt = ConcurrentHashMap<String, Long>()
-    private val songCache = ConcurrentHashMap<String, Song>()
+    /**
+     * Songs by id, for the browse tree and queue resolution. Bounded:
+     * every shelf, search and playlist the car or the queue resolver
+     * touched used to stay here for the process's life. A thousand rows
+     * is far past any queue plus its neighbourhood, and the eldest
+     * untouched entry is the one nothing is about to ask for again.
+     * Access-ordered, so reads count as use; the synchronized wrapper
+     * keeps each get/put atomic across the loader and main threads, as
+     * the ConcurrentHashMap this replaces did.
+     */
+    private val songCache: MutableMap<String, Song> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, Song>(0, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<String, Song>) =
+                size > SONG_CACHE_ENTRIES
+        },
+    )
 
     /**
      * [YtMusicRepository.home] cached briefly for Android Auto's browse tree.
@@ -7534,13 +7549,19 @@ class PlaybackService : MediaLibraryService() {
      * better than it does — teardown, where the player is still nominally set to
      * play right up to the moment it is released.
      */
+    /** The last snapshot actually written for the widgets; see [publishWidgetState]. */
+    private var lastWidgetSnapshot: MediaWidgetSnapshot? = null
+
     private fun publishWidgetState(playing: Boolean? = null) {
         val exoPlayer = player
         val song = exoPlayer?.currentMediaItem?.toSong()
         if (song == null) {
             // Clearing the queue is a real state: do not leave the launcher
             // and the watch showing the last track's controls forever.
-            MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
+            if (lastWidgetSnapshot != MediaWidgetSnapshot.EMPTY) {
+                lastWidgetSnapshot = MediaWidgetSnapshot.EMPTY
+                MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
+            }
             return
         }
         // LikeState only knows ratings this process has seen: a fresh service
@@ -7567,8 +7588,19 @@ class PlaybackService : MediaLibraryService() {
             canLike = canLike(exoPlayer.currentMediaItem),
             shuffleEnabled = QueueShuffle.enabled.value,
         )
-        MediaWidgetSnapshot.save(this, snapshot)
-        MediaWidget.refresh(this)
+        // Several collectors republish on changes that turn out not to
+        // move the snapshot (a like for another track, a sign-in flip
+        // that changes nothing drawable). Rewriting the prefs file and
+        // redrawing the launcher for an identical snapshot is pure cost,
+        // so those two are skipped when nothing changed. The watch is
+        // still told every time: its copy carries the position, repeat
+        // mode and haptic switch, none of which the snapshot holds — the
+        // haptic collector republishes for exactly that reason.
+        if (snapshot != lastWidgetSnapshot) {
+            lastWidgetSnapshot = snapshot
+            MediaWidgetSnapshot.save(this, snapshot)
+            MediaWidget.refresh(this)
+        }
         // The watch app follows the widget — same moments, same snapshot.
         WearBridge.publish(this, snapshot, reported, playing)
     }
@@ -7999,6 +8031,8 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             // Whether the last tick counted listening on a remote speaker: see below.
             var remoteSampling = false
+            // Ticks since the resume position was last persisted; see below.
+            var ticksSincePersist = 0
             while (isActive) {
                 // Re-read every tick rather than captured once: the session
                 // moves between two players, and a sampler pinned to the one
@@ -8018,9 +8052,22 @@ class PlaybackService : MediaLibraryService() {
                     player.currentMediaItem?.toSong()?.let {
                         ListeningRecorder.onSample(it, player.duration)
                     }
-                    // Only two primitive preference values. Queue JSON is
-                    // written from onTimelineChanged, never from this loop.
-                    savePlaybackState(player)
+                    // Only two primitive preference values, but apply()
+                    // rewrites the whole prefs file — queue JSON and all —
+                    // on the disk queue, so every tick was a full-file
+                    // write every five seconds for a position that only
+                    // matters if the process dies mid-track. Persisting
+                    // every fourth tick (20s) quarters that; the trade is
+                    // a cold-start resume landing up to ~20s behind where
+                    // the track actually stopped instead of ~5s. Pause,
+                    // track change and teardown still save immediately, so
+                    // the stale case is only an unannounced process death
+                    // while playing. The sampler itself stays at 5s: the
+                    // tracker and listening record count from these ticks.
+                    if (++ticksSincePersist >= PERSIST_EVERY_TICKS) {
+                        ticksSincePersist = 0
+                        savePlaybackState(player)
+                    }
                     // The renderer can settle on its format a moment after the
                     // track change, which no callback of ours follows up on.
                     publishNerdStats()
@@ -12022,6 +12069,12 @@ class PlaybackService : MediaLibraryService() {
 
         /** How often played-seconds are sampled off the player. */
         const val PROGRESS_SAMPLE_MS = 5_000L
+
+        /** Sampler ticks between resume-position writes: 4 x 5s = 20s. */
+        const val PERSIST_EVERY_TICKS = 4
+
+        /** Rows [songCache] keeps before the eldest untouched one goes. */
+        const val SONG_CACHE_ENTRIES = 1_024
 
         /** How often [driveDirectWindow] checks whether the next track's window has opened. */
         const val DIRECT_WINDOW_STEP_MS = 500L
