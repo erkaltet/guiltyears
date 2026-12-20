@@ -6,6 +6,7 @@ import id.guiltyears.data.model.ArtistRef
 import id.guiltyears.data.model.PlaybackSourceType
 import id.guiltyears.data.model.QueueTier
 import id.guiltyears.data.model.Song
+import id.guiltyears.data.model.TrackKind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -480,6 +481,9 @@ object BoundedContextPersistence {
         val playbackSource: String? = null,
         val playbackSourceType: String? = null,
         val playbackSourceId: String? = null,
+        // Null in snapshots written before TrackKind existed; those derive
+        // the kind from isVideo exactly as Song's default does.
+        val trackKind: String? = null,
     ) {
         fun toSong(): Song? {
             if (videoId.isBlank()) return null
@@ -514,6 +518,9 @@ object BoundedContextPersistence {
                 playbackSource = playbackSource,
                 playbackSourceType = sourceType,
                 playbackSourceId = playbackSourceId,
+                trackKind = trackKind?.let {
+                    runCatching { TrackKind.valueOf(it) }.getOrNull()
+                } ?: if (isVideo) TrackKind.MUSIC_VIDEO else TrackKind.SONG,
             )
         }
 
@@ -544,6 +551,7 @@ object BoundedContextPersistence {
                 playbackSource = song.playbackSource,
                 playbackSourceType = song.playbackSourceType?.name,
                 playbackSourceId = song.playbackSourceId,
+                trackKind = song.trackKind.name,
             )
         }
     }
