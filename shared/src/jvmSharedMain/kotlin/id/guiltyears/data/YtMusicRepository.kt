@@ -56,6 +56,54 @@ object YtMusicRepository {
     // both directions so switching back lines up without asking again.
     private val versionTimeMaps = ConcurrentHashMap<Pair<String, String>, VersionTimeMap>()
 
+    /**
+     * Who an answer was fetched as: the signed-in identity (cookie plus
+     * chosen channel — see [Innertube.identity]) and whether Incognito
+     * made the request anonymous. Every memo below keys on this, so an
+     * answer ranked by one listener's account is never served to another
+     * listener, and an authenticated answer never leaks into Incognito
+     * (or an anonymous one out of it). The identity is a cookie: it is a
+     * map key here and is never logged.
+     */
+    private data class SessionKey(val identity: String?, val incognito: Boolean)
+
+    private fun sessionKey() = SessionKey(Innertube.identity, Innertube.incognito)
+
+    /** One suggestions answer, both halves of it — see [suggestions]. */
+    private class Suggestions(val strings: List<String>, val entities: List<SearchResult>)
+
+    /**
+     * The search box's two pipelines (text suggestions at a 180ms
+     * debounce, media cards at 350ms) used to fetch
+     * `music/get_search_suggestions` twice per typing pause and parse a
+     * different half of each copy. One fetch now answers both; the memo
+     * only has to outlive the gap between the debounces and a backspace
+     * or two, so it is short.
+     */
+    private val suggestionsMemo =
+        SessionMemo<Pair<SessionKey, String>, Suggestions>(maxEntries = 32, ttlMs = 15_000)
+
+    /**
+     * A track's artist/album links, asked for by the player, the song
+     * menu, the listening recorder and the addon gate — often for the
+     * same track minutes apart, each time a full `next` round trip for
+     * facts about the catalogue that do not change within a session.
+     */
+    private val trackLinksMemo =
+        SessionMemo<Pair<SessionKey, String>, Song>(maxEntries = 128)
+
+    /**
+     * The two playlist sources behind the Library shelf and the
+     * add-to-playlist picker. Opening Library fetched both, then
+     * [userPlaylists] fetched both again to merge into the shelf it had
+     * just built; the picker right after paid a third time. Twenty
+     * seconds covers that sequence without letting a playlist created
+     * elsewhere stay missing — and every playlist write through this
+     * repository forgets the memo outright.
+     */
+    private val playlistSourceMemo =
+        SessionMemo<Pair<SessionKey, String>, List<ShelfItem>>(maxEntries = 4, ttlMs = 20_000)
+
     fun cachedAudioVersion(videoId: String): Song? = audioVersionCache[videoId]
     fun cachedVideoVersion(videoId: String): Song? = videoVersionCache[videoId]
 
@@ -415,8 +463,25 @@ object YtMusicRepository {
      * which tab it is then run against is the user's to pick afterwards.
      */
     suspend fun searchSuggestions(input: String): Result<List<String>> =
-        call("suggest") {
-            InnertubeParser.parseSearchSuggestions(Innertube.searchSuggestions(input))
+        suggestions(input).map { it.strings }
+
+    /**
+     * The one `music/get_search_suggestions` fetch behind both
+     * [searchSuggestions] and [searchTypeahead], parsed for both halves
+     * at once. Incognito is already anonymous-aware inside
+     * [Innertube.searchSuggestions]; the memo key carries it anyway, so
+     * the two modes never serve each other's answers.
+     */
+    private suspend fun suggestions(input: String): Result<Suggestions> =
+        suggestionsMemo.getOrFetch(sessionKey() to input) {
+            call("suggest") {
+                val response = Innertube.searchSuggestions(input)
+                Suggestions(
+                    strings = InnertubeParser.parseSearchSuggestions(response),
+                    entities = InnertubeParser.parseSearchSuggestionEntities(response)
+                        .distinctBy { it.identityKey() },
+                )
+            }
         }
 
     /**
@@ -435,11 +500,10 @@ object YtMusicRepository {
      * does it fall back to [Innertube.searchTypeahead], the anonymous search,
      * so the dropdown still has something to play.
      */
-    suspend fun searchTypeahead(input: String): Result<SearchPage> =
-        call("typeahead:$input") {
-            val cards = InnertubeParser.parseSearchSuggestionEntities(Innertube.searchSuggestions(input))
-                .distinctBy { it.identityKey() }
-            if (cards.isNotEmpty()) return@call SearchPage(cards, continuation = null)
+    suspend fun searchTypeahead(input: String): Result<SearchPage> {
+        val cards = suggestions(input).getOrElse { return Result.failure(it) }.entities
+        if (cards.isNotEmpty()) return Result.success(SearchPage(cards, continuation = null))
+        return call("typeahead:$input") {
             InnertubeParser.parseSearchPage(
                 Innertube.searchTypeahead(input),
                 includeVideos = false,
@@ -447,6 +511,7 @@ object YtMusicRepository {
                 SearchPage(page.rows.distinctBy { it.identityKey() }, page.continuation)
             }
         }
+    }
 
     /**
      * The catalogue (audio-only) release of a music-video upload: YouTube
@@ -634,7 +699,13 @@ object YtMusicRepository {
             val shelves = LIBRARY_FEEDS
                 .map { (title, browseId) ->
                     async {
-                        HomeShelf(title, runCatching { libraryItemsPaged(browseId) }.getOrDefault(emptyList()))
+                        HomeShelf(
+                            title,
+                            runCatching {
+                                if (browseId == LIBRARY_PLAYLISTS) likedPlaylistsFeed()
+                                else libraryItemsPaged(browseId)
+                            }.getOrDefault(emptyList()),
+                        )
                     }
                 }
                 .awaitAll()
@@ -749,11 +820,18 @@ object YtMusicRepository {
      * queue often don't — and the credits in the player have to lead somewhere
      * either way. A track's own watch queue entry always names both.
      */
-    suspend fun trackLinks(videoId: String): Result<Song> = call("links:$videoId") {
-        InnertubeParser.parseWatchQueue(Innertube.next(videoId))
-            .firstOrNull { it.videoId == videoId }
-            ?: error("no watch entry for $videoId")
-    }
+    suspend fun trackLinks(videoId: String): Result<Song> =
+        // Keyed on the session as well as the track: `next` is anonymous
+        // under Incognito (see Innertube.postMusicForPlayback), and a
+        // watch entry fetched signed in must not be served there, nor an
+        // anonymous one to the signed-in player.
+        trackLinksMemo.getOrFetch(sessionKey() to videoId) {
+            call("links:$videoId") {
+                InnertubeParser.parseWatchQueue(Innertube.next(videoId))
+                    .firstOrNull { it.videoId == videoId }
+                    ?: error("no watch entry for $videoId")
+            }
+        }
 
     /**
      * One page of a browse feed's tracks, and the token for the page after
@@ -1004,6 +1082,23 @@ object YtMusicRepository {
 
     private suspend fun libraryItemsPaged(browseId: String): List<ShelfItem> = itemsPaged(browseId, null)
 
+    /** The liked-playlists feed, through [playlistSourceMemo]. */
+    private suspend fun likedPlaylistsFeed(): List<ShelfItem> =
+        playlistSourceMemo.getOrFetch(
+            sessionKey() to "feed",
+            shouldCache = { it.isNotEmpty() },
+        ) {
+            runCatching { libraryItemsPaged(LIBRARY_PLAYLISTS) }
+        }.getOrThrow()
+
+    private suspend fun accountPlaylistsExtra(): List<ShelfItem> =
+        playlistSourceMemo.getOrFetch(
+            sessionKey() to "landing",
+            shouldCache = { it.isNotEmpty() },
+        ) {
+            Result.success(fetchAccountPlaylistsExtra())
+        }.getOrDefault(emptyList())
+
     /**
      * Playlists from YouTube Music's library landing page, backstopping
      * the liked-playlists feed, which has come back holding only Liked
@@ -1019,7 +1114,7 @@ object YtMusicRepository {
      * clean Music-only shelf back, accepting that a playlist never saved
      * into Music stays out.
      */
-    private suspend fun accountPlaylistsExtra(): List<ShelfItem> {
+    private suspend fun fetchAccountPlaylistsExtra(): List<ShelfItem> {
         val landing = runCatching {
             val shelf = InnertubeParser.parseLandingPlaylistShelf(
                 Innertube.browse(LIBRARY_LANDING),
@@ -1109,10 +1204,12 @@ object YtMusicRepository {
 
     suspend fun rate(videoId: String, status: LikeStatus): Result<Unit> =
         call("rate:$videoId") { Innertube.rate(videoId, status) }
+            .also { if (it.isSuccess) playlistSourceMemo.invalidateAll() }
 
     /** Adds or removes a track from the library; [token] says which. */
     suspend fun setLibraryStatus(token: String): Result<Unit> =
         call("library:feedback") { Innertube.sendFeedback(token) }
+            .also { if (it.isSuccess) playlistSourceMemo.invalidateAll() }
 
     /**
      * Saves an album or playlist to the library, or removes it. [playlistId] is
@@ -1129,6 +1226,7 @@ object YtMusicRepository {
 
     suspend fun setSaved(playlistId: String, saved: Boolean): Result<Unit> =
         call("library:$playlistId") { Innertube.ratePlaylist(playlistId, saved) }
+            .also { if (it.isSuccess) playlistSourceMemo.invalidateAll() }
 
     /**
      * Subscribes to an artist's channel, or unsubscribes. [channelId] is the one
@@ -1145,7 +1243,7 @@ object YtMusicRepository {
      */
     suspend fun userPlaylists(): Result<List<UserPlaylist>> = call("playlists") {
         coroutineScope {
-            val feed = async { libraryItemsPaged(LIBRARY_PLAYLISTS) }
+            val feed = async { likedPlaylistsFeed() }
             // Same landing backstop as library(): a playlist the liked-
             // playlists feed omits should still be addable-to.
             val landing = async { accountPlaylistsExtra() }
@@ -1171,7 +1269,7 @@ object YtMusicRepository {
         videoIds: List<String> = emptyList(),
     ): Result<String> = call("playlist:create") {
         Innertube.createPlaylist(title, privacy, videoIds = videoIds)
-    }
+    }.also { if (it.isSuccess) playlistSourceMemo.invalidateAll() }
 
     /**
      * Adds tracks to a playlist. Succeeds with the per-entry ids YouTube minted
@@ -1183,7 +1281,7 @@ object YtMusicRepository {
         playlistId: String,
         videoIds: List<String>,
     ): Result<Map<String, String>> =
-        call("playlist:add") { Innertube.addToPlaylist(playlistId, videoIds) }
+        call("playlist:add") { Innertube.addToPlaylist(playlistId, videoIds) }.also { if (it.isSuccess) playlistSourceMemo.invalidateAll() }
 
     /** [entries] are (setVideoId, videoId) pairs — see [Song.setVideoId]. */
     suspend fun removeFromPlaylist(
@@ -1191,7 +1289,7 @@ object YtMusicRepository {
         entries: List<Pair<String, String>>,
     ): Result<Unit> = call("playlist:remove") {
         Innertube.removeFromPlaylist(playlistId, entries)
-    }
+    }.also { if (it.isSuccess) playlistSourceMemo.invalidateAll() }
 
     /**
      * A playlist's entries in their current order, every page of them, for
@@ -1236,15 +1334,15 @@ object YtMusicRepository {
         playlistMoves(current, target).chunked(MOVE_BATCH).forEach { batch ->
             Innertube.movePlaylistItems(playlistId, batch)
         }
-    }
+    }.also { if (it.isSuccess) playlistSourceMemo.invalidateAll() }
 
     private const val MOVE_BATCH = 50
 
     suspend fun renamePlaylist(playlistId: String, title: String): Result<Unit> =
-        call("playlist:rename") { Innertube.renamePlaylist(playlistId, title) }
+        call("playlist:rename") { Innertube.renamePlaylist(playlistId, title) }.also { if (it.isSuccess) playlistSourceMemo.invalidateAll() }
 
     suspend fun deletePlaylist(playlistId: String): Result<Unit> =
-        call("playlist:delete") { Innertube.deletePlaylist(playlistId) }
+        call("playlist:delete") { Innertube.deletePlaylist(playlistId) }.also { if (it.isSuccess) playlistSourceMemo.invalidateAll() }
 
     /**
      * Artist page. The landing page only lists ~5 songs, so the linked
