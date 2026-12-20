@@ -67,6 +67,7 @@ import id.guiltyears.ui.components.ChoiceAlert
 import id.guiltyears.ui.components.DiscordTokenAlert
 import id.guiltyears.ui.components.TextValueAlert
 import id.guiltyears.ui.components.thumbnailBorder
+import id.guiltyears.data.model.ROW_ART_PX
 import com.my.kizzy.rpc.KizzyRPC
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
@@ -426,7 +427,7 @@ private fun DiscordAccountCard(
         Box(Modifier.size(52.dp)) {
             if (avatar.isNotEmpty()) {
                 AsyncImage(
-                    model = avatar,
+                    model = avatar.artworkAt(ROW_ART_PX),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(52.dp).clip(CircleShape).thumbnailBorder(CircleShape),

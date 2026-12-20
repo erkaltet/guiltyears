@@ -147,7 +147,7 @@ private fun artworkPixelsRequest(
     artPx: Int,
     decodePx: Int,
 ): ImageRequest = ImageRequest.Builder(context)
-    .data(imageUrl.artworkAt(artPx))
+    .data(imageUrl.artworkAt(artPx, exemptFromLiteCap = artPx == ART_PX))
     .size(decodePx)
     .forPixelAccess()
     .build()
@@ -202,7 +202,7 @@ suspend fun prefetchAutoMixArtwork(
     miniJob.join()
     if (!wantsCover()) return@coroutineScope
     val cover = loader.execute(
-        playerCoverRequest(context, imageUrl.artworkAt(ART_PX))
+        playerCoverRequest(context, imageUrl.artworkAt(ART_PX, exemptFromLiteCap = true))
             .scale(Scale.FILL)
             .precision(Precision.INEXACT)
             .build(),

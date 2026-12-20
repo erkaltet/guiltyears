@@ -37,6 +37,8 @@ import id.guiltyears.sharedui.resources.*
 import id.guiltyears.data.listentogether.PartyMember
 import id.guiltyears.ui.haptics.Haptic
 import id.guiltyears.ui.haptics.rememberHaptics
+import id.guiltyears.data.model.ROW_ART_PX
+import id.guiltyears.data.model.artworkAt
 import dev.chrisbanes.haze.HazeState
 
 /**
@@ -98,7 +100,7 @@ private fun MemberDrawerRow(member: PartyMember, isYou: Boolean) {
         ) {
             if (member.avatarUrl != null) {
                 AsyncImage(
-                    model = member.avatarUrl,
+                    model = member.avatarUrl.artworkAt(ROW_ART_PX),
                     contentDescription = null,
                     modifier = Modifier.size(40.dp).clip(CircleShape),
                 )

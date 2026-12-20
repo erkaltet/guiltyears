@@ -107,7 +107,7 @@ class ModelsTest {
     }
 
     @Test
-    fun artworkBudgetCapsEveryRequest() {
+    fun artworkBudgetCapsRowsButNotThePlayerOrDownloads() {
         try {
             ArtworkBudget.maxPx = 384
             assertEquals(
@@ -117,6 +117,22 @@ class ModelsTest {
             assertEquals(
                 "https://yt3.ggpht.com/ytc/AIdro_x123=s384-c-k-c0x00ffffff-no-rj",
                 "https://yt3.ggpht.com/ytc/AIdro_x123=s88-c-k-c0x00ffffff-no-rj".artworkAt(1080),
+            )
+            // A header still caps: only the player and downloads are exempt.
+            assertEquals(
+                "https://example.test/w384-h384.jpg",
+                "https://example.test/w120-h120.jpg".artworkAt(HEADER_ART_PX),
+            )
+            // The player's sleeve keeps its full rung under Lite Mode.
+            assertEquals(
+                "https://example.test/w720-h720.jpg",
+                "https://example.test/w120-h120.jpg".artworkAt(PLAYER_ART_PX, exemptFromLiteCap = true),
+            )
+            // And a cover fetched to embed in a download is never capped:
+            // the file would keep the small copy after Lite Mode went off.
+            assertEquals(
+                "https://example.test/w1200-h1200.jpg",
+                "https://example.test/w120-h120.jpg".artworkAt(1200, exemptFromLiteCap = true),
             )
             // Under the cap, requests pass through unchanged.
             assertEquals(

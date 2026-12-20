@@ -1860,6 +1860,11 @@ private val GOOGLE_SIZE_SUFFIX = Regex("""=w\d+-h\d+[^/?]*$""")
  * centre crop of the banner does not. Anything else is sized as usual.
  */
 private fun String?.croppedAt(width: Int, height: Int = width): String? {
+    // Deliberately not under Lite Mode's artwork ceiling: the large circle
+    // asks HEADER_ART_PX because it can draw wider than the 384px ceiling
+    // on a 3x screen, and capping it would soften the one face the card is
+    // about. The small circles ask CARD_ART_PX, already under the ceiling,
+    // so there is nothing for a cap to save here either way.
     if (this == null) return null
     // Apple Music's photos: the last path segment is the size. Their artist
     // portraits are square, and asking for a portrait crop gets the square

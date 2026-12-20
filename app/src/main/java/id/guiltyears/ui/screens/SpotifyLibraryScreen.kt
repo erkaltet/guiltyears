@@ -46,6 +46,8 @@ import id.guiltyears.data.settings.AppSettings
 import id.guiltyears.data.spotify.SpotifyLibrary
 import id.guiltyears.data.spotify.SpotifyPlaylist
 import id.guiltyears.data.spotify.SpotifyTrack
+import id.guiltyears.data.model.ROW_ART_PX
+import id.guiltyears.data.model.artworkAt
 
 /**
  * The signed-in Spotify account's playlists. A tap opens one as an ordinary
@@ -164,7 +166,7 @@ private fun LibraryRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         AsyncImage(
-            model = imageUrl,
+            model = imageUrl.artworkAt(ROW_ART_PX),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)),

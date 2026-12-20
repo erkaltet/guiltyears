@@ -243,7 +243,8 @@ data class Song(
  *
  * Video thumbnails carry no hint and are returned unchanged.
  */
-fun Song.artworkAt(px: Int): String? = thumbnailUrl.artworkAt(px)
+fun Song.artworkAt(px: Int, exemptFromLiteCap: Boolean = false): String? =
+    thumbnailUrl.artworkAt(px, exemptFromLiteCap)
 
 /**
  * Whether a row is the track the player is on, for the now-playing highlight.
@@ -339,12 +340,20 @@ object ArtworkBudget {
 }
 
 /** As [Song.artworkAt], for artwork that isn't a track's. */
-fun String?.artworkAt(px: Int): String? {
+fun String?.artworkAt(px: Int, exemptFromLiteCap: Boolean = false): String? {
     if (this == null) return null
     // Lite Mode's ceiling, applied here because every artwork request in the
     // app funnels through this one function. Null (the default) is no cap;
     // the check is one volatile read per image request.
-    val capped = ArtworkBudget.maxPx?.let { minOf(px, it) } ?: px
+    //
+    // Two callers are exempt, because the ceiling is a runtime saving and
+    // neither is runtime: the full player's sleeve (the one surface Lite
+    // Mode must not make blurry — a 384px cover stretched over it is the
+    // degradation the mode promises not to cause), and the cover embedded
+    // into a downloaded file, where a capped fetch would be written into
+    // the file permanently and outlive the setting. Rows and cards, the
+    // requests that repeat by the hundred while scrolling, stay capped.
+    val capped = if (exemptFromLiteCap) px else ArtworkBudget.maxPx?.let { minOf(px, it) } ?: px
     val sized = this.replace(SIZE_HINT, "w$capped-h$capped")
     return when {
         isGoogleImageHost(this) -> sized.replace(PARAM_SIZE_HINT, "=s$capped")

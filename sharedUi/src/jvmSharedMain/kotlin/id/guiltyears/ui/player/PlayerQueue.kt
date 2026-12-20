@@ -119,6 +119,8 @@ import id.guiltyears.data.model.QueueTier
 import id.guiltyears.data.model.Song
 import id.guiltyears.playback.autoplaySectionStart
 import id.guiltyears.ui.AppUi
+import id.guiltyears.data.model.ROW_ART_PX
+import id.guiltyears.data.model.artworkAt
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.abs
@@ -1546,7 +1548,7 @@ private fun InlineQueueRow(
             handle()
         }
         AsyncImage(
-            model = rememberRemoteArtworkUrl(song),
+            model = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier

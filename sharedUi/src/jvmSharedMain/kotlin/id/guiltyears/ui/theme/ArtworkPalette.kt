@@ -25,6 +25,7 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import id.guiltyears.data.model.CARD_ART_PX
+import id.guiltyears.data.model.PLAYER_ART_PX
 import id.guiltyears.data.model.artworkAt
 import id.guiltyears.ui.player.PlayerPlatform
 import kotlinx.coroutines.Dispatchers
@@ -160,7 +161,7 @@ private fun rememberArtworkSeed(imageUrl: String?, artPx: Int): Seed? {
     LaunchedEffect(imageUrl, artPx) {
         if (imageUrl == null || seed != null) return@LaunchedEffect
         val request = ImageRequest.Builder(context)
-            .data(imageUrl.artworkAt(artPx))
+            .data(imageUrl.artworkAt(artPx, exemptFromLiteCap = artPx >= PLAYER_ART_PX))
             .size(PALETTE_PX)
             .forPixelAccess()
             .build()

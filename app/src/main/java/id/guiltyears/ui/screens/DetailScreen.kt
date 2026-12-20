@@ -450,6 +450,11 @@ fun DetailScreen(
     }
     val palette = rememberArtworkPalette(
         imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
+        // Of the header's own art, ask at the header's rung: the palette
+        // decode then shares the header's disk entry instead of fetching a
+        // second, card-sized copy of the same cover. A hero image is not
+        // what the header draws, so it keeps the card rung.
+        artPx = if (appleArt?.heroUrl == null) HEADER_ART_PX else CARD_ART_PX,
         keyColors = if (disableArtistVideo) appleArt?.stillKeyColors else appleArt?.keyColors(),
     )
 

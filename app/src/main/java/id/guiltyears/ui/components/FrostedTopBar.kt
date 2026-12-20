@@ -75,6 +75,8 @@ import id.guiltyears.R
 import id.guiltyears.data.model.Account
 import id.guiltyears.data.settings.AppSettings
 import id.guiltyears.ui.theme.stableStatusBarInsets
+import id.guiltyears.data.model.ROW_ART_PX
+import id.guiltyears.data.model.artworkAt
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
@@ -556,7 +558,7 @@ fun TopBarAccountButton(
         val photo = account?.thumbnailUrl
         if (photo != null) {
             AsyncImage(
-                model = photo,
+                model = photo.artworkAt(ROW_ART_PX),
                 contentDescription = stringResource(R.string.switch_account),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

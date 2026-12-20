@@ -301,7 +301,7 @@ internal object MediaWidgetArt {
             // same cover instead of pulling a widget-sized copy of its own over
             // the wire. Local artwork (content://…/albumart/…) carries no size
             // hint and passes through untouched.
-            .data(url.artworkAt(px) ?: url)
+            .data(url.artworkAt(px, exemptFromLiteCap = px == PLAYER_ART_PX) ?: url)
             .size(px)
             .apply {
                 if (px == PLAYER_ART_PX) {

@@ -162,7 +162,7 @@ object MediaTagger {
     internal fun cacheArtwork(context: Context, sourceUrl: String?): String? {
         if (sourceUrl.isNullOrBlank()) return null
         artworkFile(context, sourceUrl).takeIf { it.isFile }?.let { return Uri.fromFile(it).toString() }
-        val artwork = fetchCover(sourceUrl.artworkAt(1200) ?: sourceUrl, "collection") ?: return null
+        val artwork = fetchCover(sourceUrl.artworkAt(1200, exemptFromLiteCap = true) ?: sourceUrl, "collection") ?: return null
         return persistArtwork(context, sourceUrl, artwork)
     }
 
@@ -442,7 +442,7 @@ object MediaTagger {
     }
 
     private fun fetchCover(track: Song): Artwork? {
-        val url = track.artworkAt(1200) ?: return null
+        val url = track.artworkAt(1200, exemptFromLiteCap = true) ?: return null
         return fetchCover(url, track.videoId)
     }
 

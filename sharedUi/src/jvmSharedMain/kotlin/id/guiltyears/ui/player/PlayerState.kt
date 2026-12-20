@@ -223,7 +223,7 @@ internal class PlayerArtwork(
 @Composable
 internal fun rememberPlayerArtwork(remoteArt: String?): PlayerArtwork {
     val context = LocalPlatformContext.current
-    val artUrl = remoteArt?.artworkAt(ART_PX)
+    val artUrl = remoteArt?.artworkAt(ART_PX, exemptFromLiteCap = true)
     val last = remember { arrayOfNulls<PlayerArtwork>(1) }
     val art = remember(artUrl) {
         PlayerArtwork(artUrl, context, last[0]?.lastCover).also { last[0] = it }

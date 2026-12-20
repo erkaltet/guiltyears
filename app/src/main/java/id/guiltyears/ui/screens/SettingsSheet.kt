@@ -188,6 +188,8 @@ import id.guiltyears.data.settings.PlayerTheme
 import id.guiltyears.data.stats.Backup
 import id.guiltyears.playback.AudioCache
 import id.guiltyears.ui.player.fullBleedArtworkAvailable
+import id.guiltyears.data.model.ROW_ART_PX
+import id.guiltyears.data.model.artworkAt
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import java.util.Locale
@@ -555,7 +557,7 @@ fun SettingsScreen(
                         iconContent = avatarUrl?.let { url ->
                             {
                                 AsyncImage(
-                                    model = url,
+                                    model = url.artworkAt(ROW_ART_PX),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(ICON_SIZE).clip(CircleShape),
@@ -2968,7 +2970,7 @@ internal fun AccountCard(
     ) {
         if (account?.thumbnailUrl != null) {
             AsyncImage(
-                model = account.thumbnailUrl,
+                model = account.thumbnailUrl.artworkAt(ROW_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(52.dp).clip(CircleShape).thumbnailBorder(CircleShape),
