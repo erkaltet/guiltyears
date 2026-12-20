@@ -27,6 +27,8 @@ class KanaRomajiTest {
     @Test
     fun `latin and spacing survive`() {
         assertEquals("kimi no na wa", KanaRomaji.romanizeLine(line("きみ の な は")).text)
+        // Line-final topic particle, attached to the word before it.
+        assertEquals("kimi no namae wa", KanaRomaji.romanizeLine(line("きみ の なまえは")).text)
         assertEquals("hello sekai", KanaRomaji.romanizeLine(line("hello せかい")).text)
     }
 

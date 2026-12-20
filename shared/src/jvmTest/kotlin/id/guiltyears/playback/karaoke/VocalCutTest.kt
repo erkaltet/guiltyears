@@ -130,7 +130,8 @@ class VocalCutTest {
     }
 
     /**
-     * The web worklet runs a TypeScript copy of this; both check these numbers. Set
+     * Held to the committed vectors in shared/fixtures (the web worklet's
+     * TypeScript copy checked the same numbers while it was in-tree). Set
      * WRITE_KARAOKE_VECTORS to rewrite them after a deliberate change here.
      */
     @Test
@@ -141,7 +142,7 @@ class VocalCutTest {
             true
         }
         val picks = (0 until 24).map { LATENCY * 2 + it * 311 }
-        val file = File("../web/fixtures/karaoke-vectors.json")
+        val file = File("fixtures/karaoke-vectors.json")
         if (System.getenv("WRITE_KARAOKE_VECTORS") != null) {
             file.writeText(
                 "{\n  \"level\": 0.25,\n  \"frames\": ${LATENCY * 3},\n  \"indices\": $picks,\n" +

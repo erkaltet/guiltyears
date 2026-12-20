@@ -50,9 +50,29 @@ object KanaRomaji {
         return kana > 0 && kana >= kanji
     }
 
+    /**
+     * Particles は/へ/を are pronounced wa/e/o, not ha/he/wo. Without a
+     * dictionary only the unambiguous placements are rewritten: a particle
+     * standing alone as its own token, or は closing a token (the common
+     * line-final topic particle, as in きみのなまえは). A は inside a word
+     * keeps its table reading.
+     */
+    private fun romanizeText(text: String): String =
+        text.split(Regex("(?<=\\s)|(?=\\s)")).joinToString("") { token ->
+            when {
+                token.isBlank() -> token
+                token == "は" -> "wa"
+                token == "へ" -> "e"
+                token == "を" -> "o"
+                token.length > 1 && token.endsWith("は") && token[token.length - 2] != 'は' ->
+                    TrackMatcher.romajiOf(token.dropLast(1)) + " wa"
+                else -> TrackMatcher.romajiOf(token)
+            }
+        }
+
     /** One line romanized; timing, alignment and background vocal preserved. */
     fun romanizeLine(line: LyricLine): LyricLine = line.copy(
-        text = TrackMatcher.romajiOf(line.text),
+        text = romanizeText(line.text),
         // Word spans describe the kana text, not its romaji; the sweep is
         // projected from the original via timingSource, as translations do.
         words = emptyList(),

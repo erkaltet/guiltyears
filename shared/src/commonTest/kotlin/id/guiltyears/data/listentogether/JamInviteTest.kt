@@ -24,8 +24,13 @@ class JamInviteTest {
     fun `the scheme and host may be in any case`() {
         // QR codes often carry URLs upper-cased; this used to fall through and
         // the desktop field kept the first six letters, "HTTPSB".
-        assertEquals("ABC123", JamInvite.parse("HTTPS://GUILTYEARS.KUSHAGRASINGH.IN/INVITE/ABC123"))
-        assertEquals("ABC123", JamInvite.parse("Https://GuiltyEars.fikrichn.in/invite/abc123"))
+        // Derived from ORIGIN so the test survives the origin being
+        // neutralised/replaced; what is under test is case-insensitivity.
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN.uppercase()}/INVITE/ABC123"))
+        val mixedCase = JamInvite.ORIGIN.mapIndexed { i, c ->
+            if (i % 2 == 0) c.uppercaseChar() else c.lowercaseChar()
+        }.joinToString("")
+        assertEquals("ABC123", JamInvite.parse("$mixedCase/invite/abc123"))
     }
 
     @Test

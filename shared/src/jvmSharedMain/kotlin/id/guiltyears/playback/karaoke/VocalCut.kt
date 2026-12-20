@@ -18,8 +18,8 @@ import kotlin.math.sin
  * untouched (no mask, or the level at 1) the output is that delayed input itself rather
  * than its resynthesis, so Karaoke at 100% is the original audio bit for bit.
  *
- * The web player's worklet runs a TypeScript copy of this; both are held to
- * `web/fixtures/karaoke-vectors.json`.
+ * Held to the committed vectors in `shared/fixtures/karaoke-vectors.json`
+ * (the web player's TypeScript copy checked the same numbers).
  */
 class VocalCut(private val channels: Int = 2) {
     /** The slider: 1 leaves the vocal alone, 0 takes all of it the mask finds. */
