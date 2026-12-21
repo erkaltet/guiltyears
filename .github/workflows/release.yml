@@ -149,9 +149,12 @@ jobs:
             echo
             echo "A lightweight Android YouTube Music player, forked from [BitChord](https://github.com/kushagrasinghx/BitChord)."
             echo
-            echo "### What's changed"
+            echo "<details>"
+            echo "<summary><strong>What's changed</strong></summary>"
             echo
             echo "$CHANGES"
+            echo
+            echo "</details>"
             echo
             echo "### Which APK do I download?"
             echo
