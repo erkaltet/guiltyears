@@ -86,8 +86,8 @@ repository; debug and benchmark builds are debug-signed.
 
 ## Status
 
-GuiltyEars is under active development and the repository is private for
-now. Expect rough edges; features and UI are still changing.
+GuiltyEars is under active development. Expect rough edges; features and
+UI are still changing.
 
 ## License
 
